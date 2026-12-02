@@ -156,8 +156,69 @@
   <script type="text/babel">
     const { useState, useMemo, useEffect, useRef, useCallback } = React;
 
-    // 0. LITSEY BINOSI ORQA FON RASMI MANZILI (FIXED PARALLAX BACKDROP)
+    // 0. LITSEY BINOSI ORQA FON RASMI MANZILI + ICHKI ARXITEKTURA TASVIRI (PAPKAGA RASM JOYLANMASA HAM 100% ISHLAYDI)
     const CAMPUS_BG_IMAGE = "assets/litsey-binosi.jpg";
+    const BUILTIN_CAMPUS_SVG_URI = "data:image/svg+xml;utf8," + encodeURIComponent(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="100%" height="100%">
+        <defs>
+          <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#3b82f6"/>
+            <stop offset="55%" stop-color="#93c5fd"/>
+            <stop offset="100%" stop-color="#e2e8f0"/>
+          </linearGradient>
+          <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#0f172a"/>
+            <stop offset="50%" stop-color="#1e3a5f"/>
+            <stop offset="100%" stop-color="#091526"/>
+          </linearGradient>
+          <pattern id="paving" width="60" height="30" patternUnits="userSpaceOnUse">
+            <rect width="60" height="30" fill="#d6d3d1"/>
+            <path d="M0 0h60v30H0z" fill="none" stroke="#a8a29e" stroke-width="1.5"/>
+            <path d="M30 0v30" stroke="#a8a29e" stroke-width="1.5"/>
+          </pattern>
+        </defs>
+        <!-- Osmon -->
+        <rect width="1600" height="650" fill="url(#sky)"/>
+        <!-- Chap va o'ng qanot binolar -->
+        <rect x="80" y="210" width="1440" height="440" fill="#e5e5e0" stroke="#9ca3af" stroke-width="2"/>
+        <!-- Vertikal kulrang ustun chiziqlar -->
+        <rect x="80" y="210" width="110" height="440" fill="#787c82"/>
+        <rect x="310" y="250" width="95" height="400" fill="#787c82"/>
+        <rect x="505" y="250" width="95" height="400" fill="#787c82"/>
+        <rect x="1000" y="250" width="95" height="400" fill="#787c82"/>
+        <rect x="1195" y="250" width="95" height="400" fill="#787c82"/>
+        <rect x="1410" y="210" width="110" height="440" fill="#787c82"/>
+        <!-- Yuqori friz -->
+        <rect x="190" y="210" width="1220" height="55" fill="#787c82"/>
+        <!-- Derazalar (Chap qanot) -->
+        <rect x="215" y="315" width="75" height="95" fill="#1e293b" stroke="#475569" stroke-width="6"/>
+        <rect x="420" y="315" width="75" height="95" fill="#1e293b" stroke="#475569" stroke-width="6"/>
+        <rect x="215" y="485" width="75" height="95" fill="#1e293b" stroke="#475569" stroke-width="6"/>
+        <rect x="420" y="485" width="75" height="95" fill="#1e293b" stroke="#475569" stroke-width="6"/>
+        <!-- Derazalar (O'ng qanot) -->
+        <rect x="1105" y="315" width="75" height="95" fill="#1e293b" stroke="#475569" stroke-width="6"/>
+        <rect x="1310" y="315" width="75" height="95" fill="#1e293b" stroke="#475569" stroke-width="6"/>
+        <rect x="1105" y="485" width="75" height="95" fill="#1e293b" stroke="#475569" stroke-width="6"/>
+        <rect x="1310" y="485" width="75" height="95" fill="#1e293b" stroke="#475569" stroke-width="6"/>
+        <!-- Markaziy Jigarrang Peshtoq (AKADEMIK LITSEY) -->
+        <rect x="585" y="135" width="430" height="515" fill="#5c3a21" stroke="#3e2723" stroke-width="4"/>
+        <rect x="610" y="158" width="380" height="58" rx="4" fill="#f8fafc"/>
+        <text x="800" y="196" text-anchor="middle" font-family="Plus Jakarta Sans, Arial, sans-serif" font-weight="800" font-size="27" fill="#065f46" letter-spacing="4">AKADEMIK LITSEY</text>
+        <!-- Markaziy Katta Panoramali Oyna Fasad -->
+        <rect x="620" y="235" width="360" height="415" fill="url(#glass)" stroke="#334155" stroke-width="4"/>
+        <!-- Oyna panjaralari -->
+        <line x1="710" y1="235" x2="710" y2="650" stroke="#64748b" stroke-width="3"/>
+        <line x1="800" y1="235" x2="800" y2="650" stroke="#64748b" stroke-width="3"/>
+        <line x1="890" y1="235" x2="890" y2="650" stroke="#64748b" stroke-width="3"/>
+        <line x1="620" y1="320" x2="980" y2="320" stroke="#64748b" stroke-width="3"/>
+        <line x1="620" y1="405" x2="980" y2="405" stroke="#64748b" stroke-width="3"/>
+        <line x1="620" y1="490" x2="980" y2="490" stroke="#64748b" stroke-width="3"/>
+        <line x1="620" y1="565" x2="980" y2="565" stroke="#64748b" stroke-width="4"/>
+        <!-- Zinapoya va Hovli plitkalari -->
+        <polygon points="480,650 1120,650 1180,685 420,685" fill="#e7e5e4" stroke="#a8a29e" stroke-width="2"/>
+        <rect x="0" y="685" width="1600" height="315" fill="url(#paving)"/>
+      </svg>
+    `);
 
     // 1. LITSEYNING HAQIQIY GURUHLARI VA BO‘LIMLARI (101–109 va 201–208)
     const INITIAL_GROUPS = (window.QAL_CONFIG && window.QAL_CONFIG.INITIAL_GROUPS) || [
@@ -537,6 +598,42 @@
       // Markaziy Cloud / Lokal Kesh Holati
       const [dbSyncStatus, setDbSyncStatus] = useState('checking'); // 'cloud' | 'local' | 'checking'
       const [isInitialDataLoaded, setIsInitialDataLoaded] = useState(false);
+
+      // Litsey binosi orqa fon rasmi (kompyuterdan yuklangan yoki assets/litsey-binosi.jpg)
+      const [customCampusBg, setCustomCampusBg] = useState(() => {
+        try {
+          return localStorage.getItem('qal_v7_campus_bg') || '';
+        } catch (e) {
+          return '';
+        }
+      });
+
+      const handleCampusBgUpload = (e) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            const maxW = 1920;
+            const scale = Math.min(1, maxW / img.width);
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.82);
+            setCustomCampusBg(compressedDataUrl);
+            try {
+              localStorage.setItem('qal_v7_campus_bg', compressedDataUrl);
+            } catch (err) {}
+            showToast('✓ Litsey binosi foni muvaffaqiyatli o‘rnatildi!');
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      };
 
       const [groups, setGroups] = useState(() => {
         try {
@@ -1906,9 +2003,11 @@
           {/* 0. BUTUN SAHIFA ORQASIDAGI LITSEY BINOSI FONI (FIXED PARALLAX BACKDROP) */}
           <div id="campus-fixed-backdrop" className="fixed inset-0 -z-10 pointer-events-none overflow-hidden">
             <div
-              className="absolute inset-0 bg-cover bg-center bg-no-repeat"
+              className="absolute inset-0 bg-cover bg-center bg-no-repeat transition-all duration-700"
               style={{
-                backgroundImage: `url('${CAMPUS_BG_IMAGE}'), linear-gradient(135deg, #cbd5e1 0%, #e2e8f0 50%, #94a3b8 100%)`
+                backgroundImage: customCampusBg
+                  ? `url("${customCampusBg}"), url("${CAMPUS_BG_IMAGE}"), url("${BUILTIN_CAMPUS_SVG_URI}")`
+                  : `url("${CAMPUS_BG_IMAGE}"), url("${BUILTIN_CAMPUS_SVG_URI}")`
               }}
             />
             {/* WCAG Kontrast va Apple visionOS Mayin Shaffof Parda */}
@@ -2034,6 +2133,13 @@
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5">
+                  <label
+                    title="Litsey binosi rasmini kompyuterdan tanlash"
+                    className="btn-touch px-4 py-2 rounded-full bg-white/75 hover:bg-white text-[#0B192C] border border-white/90 font-display font-bold text-xs shadow-xs cursor-pointer transition-all duration-200 active:scale-[0.96] hover:shadow-lg"
+                  >
+                    🖼️ Bino Rasmini Tanlash
+                    <input type="file" accept="image/*" onChange={handleCampusBgUpload} className="hidden" />
+                  </label>
                   <button
                     onClick={() => setIsUploadModalOpen(true)}
                     className="btn-touch px-6 py-2.5 rounded-full bg-[#0B192C] hover:bg-slate-800 text-amber-400 font-display font-bold text-xs sm:text-sm shadow-md cursor-pointer transition-all duration-200 active:scale-[0.96] hover:shadow-lg"
