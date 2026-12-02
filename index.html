@@ -541,6 +541,8 @@
       ]);
       const [aiInput, setAiInput] = useState('');
       const [isAiLoading, setIsAiLoading] = useState(false);
+      const [directApiKey, setDirectApiKey] = useState(() => localStorage.getItem('qal_gemini_key') || '');
+      const [aiStatusText, setAiStatusText] = useState('Vercel Server + Gemini AI');
 
       // Bildirishnoma va muhr
       const [toastMessage, setToastMessage] = useState(null);
@@ -816,22 +818,53 @@
           .map((s) => `#${s.rank} ${s.name} (${s.group}, ${s.direction}) — ${s.totalPoints} ball`)
           .join('\n');
 
+        const fullPrompt = `${aiGuidelineText}\n\nJONLI REYTING JADVALI:\n${leaderboardSummary}\n\nFOYDALANUVCHI SAVOLI: ${prompt}\n\nYuqoridagi ma'lumotlar asosida o'zbek tilida aniq, batafsil va rasmiy javob ber:`;
+
         try {
-          const response = await fetch('/api/gemini', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              prompt,
-              systemContext: `${aiGuidelineText}\n\nJONLI REYTING JADVALI:\n${leaderboardSummary}\n\nFaqat o'zbek tilida, aniq va rasmiy javob ber.`
-            })
-          });
-          const data = await response.json();
-          if (data?.reply) {
-            setAiMessages((prev) => [...prev, { id: 'ai-' + Date.now(), role: 'assistant', text: data.reply, timestamp: nowStr }]);
+          let replyText = null;
+
+          // 1-URINISH: Vercel /api/gemini serveri orqali
+          try {
+            const response = await fetch('/api/gemini', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                prompt,
+                systemContext: `${aiGuidelineText}\n\nJONLI REYTING JADVALI:\n${leaderboardSummary}`
+              })
+            });
+            const data = await response.json();
+            if (response.ok && data?.reply) {
+              replyText = data.reply;
+              setAiStatusText('Vercel Server: Jonli Ulangan');
+            }
+          } catch (serverErr) {}
+
+          // 2-URINISH: Agar serverdan javob kelmasa va foydalanuvchi kalit kiritgan bo'lsa, to'g'ridan-to'g'ri Google Gemini API
+          if (!replyText && directApiKey.trim()) {
+            const cleanKey = directApiKey.trim();
+            const directRes = await fetch(
+              `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${cleanKey}`,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  contents: [{ role: 'user', parts: [{ text: fullPrompt }] }]
+                })
+              }
+            );
+            const directData = await directRes.json();
+            replyText = directData?.candidates?.[0]?.content?.parts?.[0]?.text || null;
+            if (replyText) setAiStatusText('Gemini 2.5 Flash: Jonli Ulangan');
+          }
+
+          if (replyText) {
+            setAiMessages((prev) => [...prev, { id: 'ai-' + Date.now(), role: 'assistant', text: replyText, timestamp: nowStr }]);
           } else {
-            throw new Error(data?.error || 'Fallback');
+            throw new Error('Offline fallback');
           }
         } catch (err) {
+          setAiStatusText('Lokal Baza Rejimi (Kalitni tekshiring)');
           const q = prompt.toLowerCase();
           let reply = '';
           if (q.includes('muallif') || q.includes('muxiddinov') || q.includes('kim yaratgan')) {
@@ -842,7 +875,7 @@
           } else if (q.includes('ball') || q.includes('shkala') || q.includes('sertifikat') || q.includes('ielts') || q.includes('sat')) {
             reply = `**Rasmiy Ballar Shkalasi:**\n- Xalqaro Fan Olimpiadasi (IMO, IPhO, IChO): **+100 ball**\n- SAT 1500+ yoki IELTS 8.0–9.0: **+85 ball**\n- Respublika Fan Olimpiadasi (1-3-o‘rin): **+80 ball**\n- SAT 1400–1490 yoki IELTS 7.0–7.5: **+70 ball**\n- UZBMB Milliy Sertifikat A+: **+55 ball**\n- UZBMB Milliy Sertifikat A: **+45 ball**`;
           } else {
-            reply = `**QAL-AI Yo‘riqnoma Tahlili:**\nBuxoro davlat universiteti Qorako‘l akademik litseyida hozirda **${stats.totalCerts} ta** tasdiqlangan sertifikat mavjud. Mutlaq yetakchi: **${rankedStudents[0].name}** (${rankedStudents[0].totalPoints} ball).\n\nTizim muallifi: **Muxiddinov Muhammadxo‘ja**.`;
+            reply = `**QAL-AI Yo‘riqnoma Tahlili:**\nBuxoro davlat universiteti Qorako‘l akademik litseyida hozirda **${stats.totalCerts} ta** tasdiqlangan sertifikat mavjud. Mutlaq yetakchi: **${rankedStudents[0].name}** (${rankedStudents[0].totalPoints} ball).\n\n*(Eslatma: Jonli Gemini AI javob berishi uchun chap tarafdagi maydonga Gemini API kalitingizni bir marta saqlang yoki Vercel serverini yangilang).*`;
           }
           setAiMessages((prev) => [...prev, { id: 'ai-' + Date.now(), role: 'assistant', text: reply, timestamp: nowStr }]);
         } finally {
@@ -1434,11 +1467,33 @@
                   <div className="bg-[#0B192C] text-white p-6 border-2 border-amber-500 space-y-4">
                     <div className="flex items-center justify-between">
                       <div className="text-xs font-mono font-bold text-amber-400 uppercase">SUNʼIY INTELLEKT MASLAHATCHI • GEMINI AI</div>
-                      <span className="px-2 py-0.5 bg-emerald-950 text-emerald-300 border border-emerald-700 text-[10px] font-mono">XAVFSIZ ULANISH</span>
+                      <span className="px-2 py-0.5 bg-emerald-950 text-emerald-300 border border-emerald-700 text-[10px] font-mono">{aiStatusText}</span>
                     </div>
                     <p className="text-xs text-slate-300">
-                      QAL-AI moduli himoyalangan server orqali Gemini sunʼiy intellektiga ulangan. Litsey nizomi, sertifikatlar va reyting boʻyicha istalgan savolingizni bering.
+                      QAL-AI moduli himoyalangan server orqali Gemini sunʼiy intellektiga ulangan. Agar serverda kalit hali faollashmagan boʻlsa, quyida kalitingizni saqlab darhol jonli ishlatishingiz mumkin:
                     </p>
+                    <div className="flex gap-2">
+                      <input
+                        type="password"
+                        value={directApiKey}
+                        onChange={(e) => {
+                          setDirectApiKey(e.target.value);
+                          localStorage.setItem('qal_gemini_key', e.target.value);
+                        }}
+                        placeholder="Gemini API kalit (AIzaSy...)"
+                        className="flex-1 px-3 py-2 bg-[#07101E] border border-slate-600 text-xs font-mono text-white"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          localStorage.setItem('qal_gemini_key', directApiKey);
+                          showToast('Gemini API kaliti brauzer xotirasiga saqlandi!');
+                        }}
+                        className="px-3 py-2 bg-amber-500 text-slate-950 font-mono font-bold text-xs uppercase cursor-pointer"
+                      >
+                        Saqlash
+                      </button>
+                    </div>
                     <div className="space-y-1.5 pt-2">
                       <div className="text-[11px] font-mono text-amber-400 uppercase">Tezkor savollar:</div>
                       {[
