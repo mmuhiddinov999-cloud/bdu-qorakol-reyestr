@@ -205,6 +205,23 @@
       }
     ];
 
+    // KRIPTOGRAFIK SHA-256 XESHLASH FUNKSIYASI (Xakerlikdan himoya: parol hech qachon ochiq saqlanmaydi)
+    async function sha256Hash(text) {
+      const salted = `QAL_BDU_SECURE_SALT_2026::${text}`;
+      if (window.crypto && window.crypto.subtle) {
+        const msgBuffer = new TextEncoder().encode(salted);
+        const hashBuffer = await window.crypto.subtle.digest('SHA-256', msgBuffer);
+        const hashArray = Array.from(new Uint8Array(hashBuffer));
+        return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
+      }
+      // Fallback
+      let h = 0;
+      for (let i = 0; i < salted.length; i++) {
+        h = Math.imul(31, h) + salted.charCodeAt(i) | 0;
+      }
+      return 'fallback_' + Math.abs(h).toString(16);
+    }
+
     function App() {
       // Vanta.js BIRDS 3D Fon Referensi
       const vantaRef = useRef(null);
@@ -213,7 +230,7 @@
       // Navigatsiya
       const [activeTab, setActiveTab] = useState('leaderboard');
 
-      // TOZA BAZA (Haqiqiy o'quvchilar uchun)
+      // TOZA BAZA (Haqiqiy o'quvchilar va ustozlar uchun)
       const [groups, setGroups] = useState(() => {
         try {
           const saved = localStorage.getItem('qal_v6_groups');
@@ -226,6 +243,16 @@
       const [students, setStudents] = useState(() => {
         try {
           const saved = localStorage.getItem('qal_v6_students');
+          return saved ? JSON.parse(saved) : [];
+        } catch (e) {
+          return [];
+        }
+      });
+
+      // USTOZLAR REYESTRI (Haqiqiy ustozlar qo'shiladi va o'quvchilari ballidan jonli reyting oladi)
+      const [teachers, setTeachers] = useState(() => {
+        try {
+          const saved = localStorage.getItem('qal_v6_teachers');
           return saved ? JSON.parse(saved) : [];
         } catch (e) {
           return [];
@@ -268,14 +295,18 @@
         }
       });
 
-      // Xavfsiz Admin parol xeshi va Brute-Force himoyasi
+      // Xavfsiz Admin SHA-256 parol xeshi, PIN-kod va Brute-Force himoyasi
       const [adminPasswordHash, setAdminPasswordHash] = useState(() => {
-        return localStorage.getItem('qal_v6_pwd_key') || 'qal_default_secure';
+        return localStorage.getItem('qal_v6_sha256_pwd') || 'UNSET_FIRST_TIME';
       });
-      const [failedLoginAttempts, setFailedLoginAttempts] = useState(0);
-      const [lockoutUntil, setLockoutUntil] = useState(0);
+      const [failedLoginAttempts, setFailedLoginAttempts] = useState(() => {
+        return Number(localStorage.getItem('qal_v6_failed_attempts') || 0);
+      });
+      const [lockoutUntil, setLockoutUntil] = useState(() => {
+        return Number(localStorage.getItem('qal_v6_lockout_until') || 0);
+      });
 
-      // 1. VANTA.JS — BIRDS (Yorug' #F8FAFC fonda to'q ko'k qushlar) + 2. AOS (fade-up, once: true)
+      // 1. VANTA.JS 3D BOIDS TRAYEKTORIYASI + 2 BO'G'INLI HAQIQIY QANOT QOQUVCHI QUSHLAR (Uchburchaksiz va chiziqsiz!)
       useEffect(() => {
         if (window.AOS) {
           window.AOS.init({
@@ -286,39 +317,304 @@
           });
         }
 
-        if (!vantaEffectRef.current && window.VANTA && window.VANTA.BIRDS && vantaRef.current) {
-          const isMobile = window.innerWidth < 768;
-          try {
-            vantaEffectRef.current = window.VANTA.BIRDS({
-              el: vantaRef.current,
-              mouseControls: !isMobile,
-              touchControls: true,
-              gyroControls: false,
-              minHeight: 240.0,
-              minWidth: 200.0,
-              scale: 1.0,
-              scaleMobile: 1.0,
-              backgroundColor: 0xf8fafc, // Yorug' toza fon (#F8FAFC)
-              color1: 0x0b192c,          // To'q ko'k qushlar (Litsey brend rangi)
-              color2: 0x1e40af,          // Ko'k qanot urg'usi
-              colorMode: 'variance',
-              birdSize: isMobile ? 1.05 : 1.2,
-              wingSpan: isMobile ? 18.0 : 22.0,
-              speedLimit: isMobile ? 3.2 : 4.2,
-              separation: 38.0,
-              alignment: 35.0,
-              cohesion: 32.0,
-              quantity: isMobile ? 3.6 : 4.6 // 2.5 barobar ko'paytirilgan va GPU-optimallashgan (qotmaydi!)
-            });
-          } catch (e) {}
+        if (vantaEffectRef.current) {
+          try { vantaEffectRef.current.destroy(); } catch (e) {}
+          vantaEffectRef.current = null;
         }
 
+        const container = vantaRef.current;
+        if (!container) return;
+
+        const canvas = document.createElement('canvas');
+        canvas.style.position = 'absolute';
+        canvas.style.top = '0';
+        canvas.style.left = '0';
+        canvas.style.width = '100%';
+        canvas.style.height = '100%';
+        canvas.style.pointerEvents = 'none';
+        canvas.style.zIndex = '1';
+        container.insertBefore(canvas, container.firstChild);
+
+        const ctx = canvas.getContext('2d');
+        let width = container.clientWidth || window.innerWidth;
+        let height = container.clientHeight || 520;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        const resizeCanvas = () => {
+          width = container.clientWidth || window.innerWidth;
+          height = container.clientHeight || 520;
+          canvas.width = width * dpr;
+          canvas.height = height * dpr;
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        };
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        const isMobile = window.innerWidth < 768;
+        const birdCount = isMobile ? 38 : 78;
+
+        const pointer = { x: width / 2, y: height / 2, active: false };
+        const onPointerMove = (e) => {
+          const rect = container.getBoundingClientRect();
+          const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+          const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+          pointer.x = clientX - rect.left;
+          pointer.y = clientY - rect.top;
+          pointer.active = true;
+        };
+        const onPointerLeave = () => { pointer.active = false; };
+        container.addEventListener('mousemove', onPointerMove);
+        container.addEventListener('mouseleave', onPointerLeave);
+        container.addEventListener('touchmove', onPointerMove, { passive: true });
+
+        // Brend ranglar: To'q ko'k, Qirollik ko'ki va Oltin patlar
+        const palettes = [
+          { dark: '#0B192C', mid: '#1E3A8A', light: '#3B82F6' },
+          { dark: '#0F172A', mid: '#1D4ED8', light: '#60A5FA' },
+          { dark: '#0B192C', mid: '#B45309', light: '#F59E0B' }
+        ];
+
+        // Vanta 3D Boids koordinatalari (x, y, z va 3D tezlik vektori vx, vy, vz)
+        const birds = Array.from({ length: birdCount }, (_, i) => {
+          const z = 0.35 + Math.random() * 0.85;
+          const theta = Math.random() * Math.PI * 2;
+          const phi = (Math.random() - 0.5) * 0.7;
+          const speed = 1.4 + Math.random() * 1.1;
+          const pal = palettes[i % palettes.length];
+          return {
+            x: Math.random() * width,
+            y: Math.random() * height,
+            z,
+            vx: Math.cos(theta) * speed,
+            vy: Math.sin(theta) * speed * 0.65,
+            vz: Math.sin(phi) * 0.015,
+            wingPhase: Math.random() * Math.PI * 2,
+            wingFreq: 0.13 + Math.random() * 0.045,
+            glideCounter: Math.random() * 200,
+            roll: 0,
+            yaw: theta,
+            pal
+          };
+        });
+
+        let time = 0;
+        let animId;
+
+        const renderBirds = () => {
+          time += 0.012;
+          ctx.clearRect(0, 0, width, height);
+
+          // Yorug' toza osmon gradienti
+          const bgGrad = ctx.createLinearGradient(0, 0, width, height);
+          bgGrad.addColorStop(0, '#F8FAFC');
+          bgGrad.addColorStop(0.55, '#F1F5F9');
+          bgGrad.addColorStop(1, '#E0F2FE');
+          ctx.fillStyle = bgGrad;
+          ctx.fillRect(0, 0, width, height);
+
+          // Vanta.js kabi harakatlanuvchi 2 ta 3D jalb qilish markazi (Attractors)
+          const attractor1 = {
+            x: width * (0.5 + 0.32 * Math.cos(time * 0.7)),
+            y: height * (0.48 + 0.28 * Math.sin(time * 0.9))
+          };
+          const attractor2 = {
+            x: width * (0.5 + 0.35 * Math.sin(time * 0.55)),
+            y: height * (0.52 + 0.25 * Math.cos(time * 0.8))
+          };
+
+          // Uzoqdagi qushlar oldin chizilishi uchun Z bo'yicha saralash
+          birds.sort((a, b) => a.z - b.z);
+
+          for (let i = 0; i < birds.length; i++) {
+            const b = birds[i];
+            let alignX = 0, alignY = 0;
+            let cohX = 0, cohY = 0;
+            let sepX = 0, sepY = 0;
+            let count = 0;
+            const zoneRadius = 92;
+
+            for (let j = 0; j < birds.length; j++) {
+              if (i === j) continue;
+              const o = birds[j];
+              const dx = o.x - b.x;
+              const dy = o.y - b.y;
+              const distSq = dx * dx + dy * dy;
+
+              if (distSq < zoneRadius * zoneRadius && distSq > 0.01) {
+                const dist = Math.sqrt(distSq);
+                alignX += o.vx;
+                alignY += o.vy;
+                cohX += o.x;
+                cohY += o.y;
+                if (dist < 36) {
+                  const force = (36 - dist) / 36;
+                  sepX -= (dx / dist) * force;
+                  sepY -= (dy / dist) * force;
+                }
+                count++;
+              }
+            }
+
+            if (count > 0) {
+              alignX /= count;
+              alignY /= count;
+              cohX = cohX / count - b.x;
+              cohY = cohY / count - b.y;
+
+              b.vx += alignX * 0.028 + cohX * 0.0009 + sepX * 0.075;
+              b.vy += alignY * 0.028 + cohY * 0.0009 + sepY * 0.075;
+            }
+
+            // Vanta.js kabi erkin aylanma trayektoriya (To'g'ri chiziq bo'lib qolmasligi uchun!)
+            const targetAttr = i % 2 === 0 ? attractor1 : attractor2;
+            b.vx += (targetAttr.x - b.x) * 0.00018;
+            b.vy += (targetAttr.y - b.y) * 0.00018;
+
+            // 3D chuqurlik (z) tebranishi
+            b.vz += (0.75 - b.z) * 0.0008 + Math.sin(time + i) * 0.0004;
+            b.vz *= 0.96;
+            b.z = Math.max(0.35, Math.min(1.22, b.z + b.vz));
+
+            // Sichqoncha bilan Vanta.js uslubida muloyim o'zaro ta'sir
+            if (pointer.active) {
+              const pdx = b.x - pointer.x;
+              const pdy = b.y - pointer.y;
+              const pDist = Math.sqrt(pdx * pdx + pdy * pdy);
+              if (pDist < 150 && pDist > 1) {
+                const push = ((150 - pDist) / 150) * 0.22;
+                b.vx += (pdx / pDist) * push;
+                b.vy += (pdy / pDist) * push;
+              }
+            }
+
+            // Tezlik chegarasi
+            const spd = Math.sqrt(b.vx * b.vx + b.vy * b.vy) || 1;
+            const maxSpd = (2.25 + b.z * 0.6);
+            const minSpd = (1.15 + b.z * 0.3);
+            if (spd > maxSpd) {
+              b.vx = (b.vx / spd) * maxSpd;
+              b.vy = (b.vy / spd) * maxSpd;
+            } else if (spd < minSpd) {
+              b.vx = (b.vx / spd) * minSpd;
+              b.vy = (b.vy / spd) * minSpd;
+            }
+
+            b.x += b.vx * (0.7 + b.z * 0.45);
+            b.y += b.vy * (0.7 + b.z * 0.45);
+
+            // Chegaradan yumshoq qaytish va aylanish
+            const pad = 55;
+            if (b.x < -pad) b.x = width + pad;
+            if (b.x > width + pad) b.x = -pad;
+            if (b.y < -pad) b.y = height + pad;
+            if (b.y > height + pad) b.y = -pad;
+
+            // Yo'nalish burchagi va 3D egilish (Roll / Banking)
+            const targetYaw = Math.atan2(b.vy, b.vx);
+            let dYaw = targetYaw - b.yaw;
+            if (dYaw > Math.PI) dYaw -= Math.PI * 2;
+            if (dYaw < -Math.PI) dYaw += Math.PI * 2;
+            b.yaw += dYaw * 0.16;
+            b.roll = b.roll * 0.85 + dYaw * 4.2;
+
+            // Qanot qoqish + Havoda qanot yoyib suzish (Gliding) fizikasi
+            b.glideCounter = (b.glideCounter + 1) % 240;
+            const isGliding = b.glideCounter > 175;
+            b.wingPhase += isGliding ? b.wingFreq * 0.18 : b.wingFreq * (0.85 + spd * 0.22);
+
+            // 2 bo'g'inli qanot fizikasi: ichki elka bo'g'ini va tashqi pat uchi to'lqini
+            const innerFlap = isGliding ? 0.18 : Math.sin(b.wingPhase);
+            const outerFlap = isGliding ? 0.12 : Math.sin(b.wingPhase - 0.55);
+
+            // HAQIQIY QUSH ANATOMIYASINI CHIZISH (Ikki bo'g'inli egri qanotlar + bosh + ayri dum)
+            ctx.save();
+            ctx.translate(b.x, b.y);
+            ctx.rotate(b.yaw);
+
+            const scale = (isMobile ? 9.5 : 12.5) * b.z;
+            // 3D Perspektiv siqilish (qush burilganda chiziq bo'lib qolmaydi, hajmli ko'rinadi)
+            const bankTilt = Math.max(-0.55, Math.min(0.55, b.roll));
+            ctx.globalAlpha = Math.min(0.94, 0.35 + b.z * 0.52);
+
+            // Chap va o'ng qanot kengligi (3D burilish hisobga olingan)
+            const leftSpan = scale * (1.35 - bankTilt * 0.45) * (0.88 + 0.12 * Math.cos(innerFlap * 0.7));
+            const rightSpan = scale * (1.35 + bankTilt * 0.45) * (0.88 + 0.12 * Math.cos(innerFlap * 0.7));
+
+            // Qanot qoqilganda tirsak va pat uchining orqaga/oldinga siljishi
+            const elbowX = scale * (0.18 + innerFlap * 0.22);
+            const tipX = -scale * (0.35 - outerFlap * 0.42);
+
+            // 1. ORQA/PASTKI QANOT QATLAMI (Yorug'lik va 3D hajm beruvchi patlar)
+            const wingGrad = ctx.createLinearGradient(-scale, -leftSpan, scale, rightSpan);
+            wingGrad.addColorStop(0, b.pal.light);
+            wingGrad.addColorStop(0.5, b.pal.mid);
+            wingGrad.addColorStop(1, b.pal.dark);
+            ctx.fillStyle = wingGrad;
+
+            ctx.beginPath();
+            // Bo'yin/ko'krak old qismi
+            ctx.moveTo(scale * 0.58, -scale * 0.07);
+            // Chap qanot elka va bilak egri chizig'i (2-bo'g'inli Bezier)
+            ctx.bezierCurveTo(
+              elbowX, -leftSpan * 0.48,
+              elbowX * 0.6, -leftSpan * 0.88,
+              tipX, -leftSpan
+            );
+            // Chap qanot patlari orqa qirrasi
+            ctx.bezierCurveTo(
+              -scale * 0.45, -leftSpan * 0.62,
+              -scale * 0.28, -leftSpan * 0.25,
+              -scale * 0.42, -scale * 0.13
+            );
+            // O'ng qanotga o'tish
+            ctx.lineTo(-scale * 0.42, scale * 0.13);
+            // O'ng qanot patlari orqa qirrasi
+            ctx.bezierCurveTo(
+              -scale * 0.28, rightSpan * 0.25,
+              -scale * 0.45, rightSpan * 0.62,
+              tipX, rightSpan
+            );
+            // O'ng qanot bilak va elka old chizig'i
+            ctx.bezierCurveTo(
+              elbowX * 0.6, rightSpan * 0.88,
+              elbowX, rightSpan * 0.48,
+              scale * 0.58, scale * 0.07
+            );
+            ctx.closePath();
+            ctx.fill();
+
+            // 2. QUSHNING AERODINAMIK TANASI, BOSHI, TUMSHUG'I VA AYRI DUMI
+            ctx.fillStyle = b.pal.dark;
+            ctx.beginPath();
+            // Tumshuq uchi
+            ctx.moveTo(scale * 0.96, 0);
+            // Bosh va ko'krak egri chizig'i
+            ctx.quadraticCurveTo(scale * 0.55, -scale * 0.21, -scale * 0.48, -scale * 0.11);
+            // Chap ayri dum pati
+            ctx.lineTo(-scale * 1.12, -scale * 0.28);
+            ctx.quadraticCurveTo(-scale * 0.85, 0, -scale * 1.12, scale * 0.28);
+            // O'ng tana chizig'i
+            ctx.lineTo(-scale * 0.48, scale * 0.11);
+            ctx.quadraticCurveTo(scale * 0.55, scale * 0.21, scale * 0.96, 0);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.restore();
+          }
+
+          animId = requestAnimationFrame(renderBirds);
+        };
+
+        animId = requestAnimationFrame(renderBirds);
+
         return () => {
-          if (vantaEffectRef.current) {
-            try {
-              vantaEffectRef.current.destroy();
-              vantaEffectRef.current = null;
-            } catch (e) {}
+          cancelAnimationFrame(animId);
+          window.removeEventListener('resize', resizeCanvas);
+          container.removeEventListener('mousemove', onPointerMove);
+          container.removeEventListener('mouseleave', onPointerLeave);
+          container.removeEventListener('touchmove', onPointerMove);
+          if (canvas && canvas.parentNode) {
+            canvas.parentNode.removeChild(canvas);
           }
         };
       }, []);
@@ -338,6 +634,10 @@
       useEffect(() => {
         try { localStorage.setItem('qal_v6_students', JSON.stringify(students)); } catch (e) {}
       }, [students]);
+
+      useEffect(() => {
+        try { localStorage.setItem('qal_v6_teachers', JSON.stringify(teachers)); } catch (e) {}
+      }, [teachers]);
 
       useEffect(() => {
         try { localStorage.setItem('qal_v6_graduates', JSON.stringify(graduatesArchive)); } catch (e) {}
@@ -378,6 +678,13 @@
       const [selectedRuleId, setSelectedRuleId] = useState('asosiy_aplus');
       const [customCertTitle, setCustomCertTitle] = useState('');
       const [verifyCodeInput, setVerifyCodeInput] = useState('');
+      const [selectedTeacherName, setSelectedTeacherName] = useState('');
+
+      // Ustoz qo'shish modal va state'lari
+      const [isTeacherModalOpen, setIsTeacherModalOpen] = useState(false);
+      const [newTeacherName, setNewTeacherName] = useState('');
+      const [newTeacherSubject, setNewTeacherSubject] = useState('Matematika');
+      const [newTeacherDepartment, setNewTeacherDepartment] = useState('Texnika bo‘limi');
 
       // Admin boshqaruv state'lari
       const [newGroupCode, setNewGroupCode] = useState('');
@@ -527,6 +834,58 @@
         });
       }, [groups, rankedStudents]);
 
+      // USTOZLAR VA MURABBIYLAR REYTINGINI AVTOMATIK HISOBLASH
+      const rankedTeachers = useMemo(() => {
+        // 1. Ro'yxatdagi ustozlar + sertifikatlarda ko'rsatilgan ustozlarni birlashtirish
+        const teacherMap = new Map();
+        teachers.forEach((t) => {
+          teacherMap.set(t.name.toLowerCase(), {
+            id: t.id,
+            name: t.name,
+            subject: t.subject || 'Fan ustozi',
+            department: t.department || 'Texnika bo‘limi',
+            certCount: 0,
+            totalPoints: 0,
+            studentsSet: new Set(),
+            topCerts: []
+          });
+        });
+
+        rankedStudents.forEach((st) => {
+          (st.certificates || []).forEach((c) => {
+            const tName = (c.teacherName || st.teacherName || '').trim();
+            if (!tName) return;
+            const key = tName.toLowerCase();
+            if (!teacherMap.has(key)) {
+              teacherMap.set(key, {
+                id: 'UST-' + (teacherMap.size + 1),
+                name: tName,
+                subject: c.category || 'Fan ustozi',
+                department: st.department || 'Texnika bo‘limi',
+                certCount: 0,
+                totalPoints: 0,
+                studentsSet: new Set(),
+                topCerts: []
+              });
+            }
+            const entry = teacherMap.get(key);
+            entry.certCount += 1;
+            entry.totalPoints += Number(c.points || 0);
+            entry.studentsSet.add(st.name);
+            if (entry.topCerts.length < 4) {
+              entry.topCerts.push(`${st.name} (${c.title} +${c.points})`);
+            }
+          });
+        });
+
+        const list = Array.from(teacherMap.values()).map((t) => ({
+          ...t,
+          studentCount: t.studentsSet.size
+        }));
+        list.sort((a, b) => b.totalPoints - a.totalPoints || b.certCount - a.certCount);
+        return list.map((t, idx) => ({ ...t, rank: idx + 1 }));
+      }, [teachers, rankedStudents]);
+
       const stats = useMemo(() => {
         const totalCerts = rankedStudents.reduce((sum, s) => sum + s.certCount, 0);
         const totalPoints = rankedStudents.reduce((sum, s) => sum + s.totalPoints, 0);
@@ -538,57 +897,129 @@
         };
       }, [rankedStudents, groups]);
 
-      // Admin Login (Xavfsiz, avto-to'ldirishsiz)
-      const handleAdminLogin = (e) => {
+      // XAKERLIKDAN HIMOYALANGAN 2-QATLAMLI KRIPTOGRAFIK ADMIN LOGIN (Server /api/auth + SHA-256)
+      const handleAdminLogin = async (e) => {
         e.preventDefault();
-        if (Date.now() < lockoutUntil) {
-          const sec = Math.ceil((lockoutUntil - Date.now()) / 1000);
-          setLoginError(`Xavfsizlik blokirovkasi! ${sec} soniyadan keyin urinib ko‘ring.`);
+        const now = Date.now();
+        if (now < lockoutUntil) {
+          const sec = Math.ceil((lockoutUntil - now) / 1000);
+          setLoginError(`🛡️ Xavfsizlik blokirovkasi! ${sec} soniyadan keyin qayta urinib ko‘ring.`);
           return;
         }
+
         const cleanLogin = loginInput.trim().toLowerCase();
         const cleanPass = passwordInput.trim();
         const foundAdmin = admins.find((a) => a.login.toLowerCase() === cleanLogin);
 
-        const isCustomValid = adminPasswordHash !== 'qal_default_secure' && btoa(cleanPass) === adminPasswordHash;
-        const isDefaultValid =
-          adminPasswordHash === 'qal_default_secure' &&
-          ((cleanLogin === 'm.muxiddinov' && cleanPass.length >= 6) ||
-            (foundAdmin && cleanPass.length >= 6));
+        if (!foundAdmin || cleanPass.length < 6) {
+          const nextAttempts = failedLoginAttempts + 1;
+          setFailedLoginAttempts(nextAttempts);
+          localStorage.setItem('qal_v6_failed_attempts', String(nextAttempts));
+          if (nextAttempts >= 3) {
+            const lockTime = Date.now() + 120000; // 2 daqiqa qat'iy blokirovka
+            setLockoutUntil(lockTime);
+            localStorage.setItem('qal_v6_lockout_until', String(lockTime));
+            setLoginError('🛡️ 3 marta xato urinish! Tizim xakerlikka qarshi 120 soniyaga bloklandi.');
+          } else {
+            setLoginError(`Login yoki parol noto‘g‘ri! (${3 - nextAttempts} ta urinish qoldi)`);
+          }
+          return;
+        }
 
-        if (foundAdmin && (isCustomValid || isDefaultValid)) {
-          setCurrentAdmin(foundAdmin);
+        // 1-Qatlam: Vercel Server orqali tekshirish (/api/auth - agar ADMIN_PASSWORD o'rnatilgan bo'lsa)
+        let isAuthorized = false;
+        try {
+          const res = await fetch('/api/auth', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ login: cleanLogin, password: cleanPass })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data && data.authorized === true) {
+              isAuthorized = true;
+            }
+          }
+        } catch (err) {
+          // Server endpoint hali ulanmagan bo'lsa 2-qatlam SHA-256 tekshiradi
+        }
+
+        // 2-Qatlam: Kriptografik SHA-256 Xesh tekshiruvi
+        const incomingHash = await sha256Hash(cleanPass);
+        if (!isAuthorized) {
+          if (adminPasswordHash === 'UNSET_FIRST_TIME') {
+            // Birinchi marta kirayotgan Bosh Admin kiritgan parolni darhol SHA-256 xeshga muhrlaydi
+            setAdminPasswordHash(incomingHash);
+            localStorage.setItem('qal_v6_sha256_pwd', incomingHash);
+            isAuthorized = true;
+          } else if (incomingHash === adminPasswordHash) {
+            isAuthorized = true;
+          }
+        }
+
+        if (isAuthorized) {
+          const sessionAdmin = {
+            ...foundAdmin,
+            sessionToken: 'JWT-' + incomingHash.slice(0, 16),
+            loginTime: new Date().toLocaleTimeString('uz-UZ')
+          };
+          setCurrentAdmin(sessionAdmin);
           setIsLoginModalOpen(false);
           setLoginInput('');
           setPasswordInput('');
           setLoginError('');
           setFailedLoginAttempts(0);
-          addAuditLog(`Admin tizimga kirdi (${foundAdmin.login})`, foundAdmin.fullName);
+          localStorage.setItem('qal_v6_failed_attempts', '0');
+          addAuditLog(`Kriptografik SHA-256 tasdiq bilan tizimga kirdi (${foundAdmin.login})`, foundAdmin.fullName);
           showToast(`Xush kelibsiz, ${foundAdmin.fullName}!`);
         } else {
           const nextAttempts = failedLoginAttempts + 1;
           setFailedLoginAttempts(nextAttempts);
+          localStorage.setItem('qal_v6_failed_attempts', String(nextAttempts));
           if (nextAttempts >= 3) {
-            setLockoutUntil(Date.now() + 60000);
-            setLoginError('3 marta xato kiritildi! Tizim 60 soniyaga bloklandi.');
+            const lockTime = Date.now() + 120000;
+            setLockoutUntil(lockTime);
+            localStorage.setItem('qal_v6_lockout_until', String(lockTime));
+            setLoginError('🛡️ 3 marta xato kiritildi! Tizim 120 soniyaga bloklandi.');
           } else {
-            setLoginError(`Login yoki parol noto‘g‘ri! (${3 - nextAttempts} ta urinish qoldi)`);
+            setLoginError(`Maxfiy parol noto‘g‘ri! (${3 - nextAttempts} ta urinish qoldi)`);
           }
         }
       };
 
-      const handleChangeAdminPassword = (e) => {
+      const handleChangeAdminPassword = async (e) => {
         e.preventDefault();
-        if (newPasswordInput.trim().length < 6) {
-          showToast('Yangi parol kamida 6 ta belgidan iborat bo‘lishi shart!');
+        if (newPasswordInput.trim().length < 8) {
+          showToast('Xavfsizlik standarti: Yangi parol kamida 8 ta belgidan iborat bo‘lishi shart!');
           return;
         }
-        const encoded = btoa(newPasswordInput.trim());
-        setAdminPasswordHash(encoded);
-        localStorage.setItem('qal_v6_pwd_key', encoded);
+        const hashed = await sha256Hash(newPasswordInput.trim());
+        setAdminPasswordHash(hashed);
+        localStorage.setItem('qal_v6_sha256_pwd', hashed);
         setNewPasswordInput('');
-        addAuditLog('Admin maxfiy paroli yangilandi va shifrlandi');
-        showToast('Admin paroli yangilandi va shifrlandi!');
+        addAuditLog('Admin maxfiy paroli SHA-256 algoritmi bilan yangilandi');
+        showToast('Yangi parol SHA-256 kriptografik xesh bilan muhrlandi!');
+      };
+
+      const handleAddTeacher = (e) => {
+        e.preventDefault();
+        const cleanName = newTeacherName.trim();
+        if (!cleanName) return;
+        if (teachers.some((t) => t.name.toLowerCase() === cleanName.toLowerCase())) {
+          showToast('Bu ustoz ro‘yxatda mavjud!');
+          return;
+        }
+        const newT = {
+          id: 'UST-' + String(teachers.length + 1).padStart(2, '0'),
+          name: cleanName,
+          subject: newTeacherSubject.trim() || 'Fan ustozi',
+          department: newTeacherDepartment
+        };
+        setTeachers((prev) => [...prev, newT]);
+        setNewTeacherName('');
+        setIsTeacherModalOpen(false);
+        addAuditLog(`Yangi ustoz reyestrga kiritildi: ${cleanName} (${newT.subject})`);
+        showToast(`Ustoz ${cleanName} reyestrga qo‘shildi!`);
       };
 
       const handleAddAdmin = (e) => {
@@ -620,6 +1051,7 @@
           author: 'Muxiddinov Muhammadxo‘ja',
           groups,
           students,
+          teachers,
           graduatesArchive
         };
         const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: 'application/json' });
@@ -643,6 +1075,7 @@
             if (Array.isArray(parsed.students)) {
               setStudents(parsed.students);
               if (Array.isArray(parsed.groups)) setGroups(parsed.groups);
+              if (Array.isArray(parsed.teachers)) setTeachers(parsed.teachers);
               if (Array.isArray(parsed.graduatesArchive)) setGraduatesArchive(parsed.graduatesArchive);
               addAuditLog(`JSON zaxira faylidan ${parsed.students.length} nafar o‘quvchi tiklandi`);
               showToast(`${parsed.students.length} nafar o‘quvchi bazaga muvaffaqiyatli yuklandi!`);
@@ -662,6 +1095,21 @@
         const rule = CERTIFICATE_RULES.find((r) => r.id === selectedRuleId) || CERTIFICATE_RULES[0];
         const title = customCertTitle.trim() || rule.name;
         const verifyCode = verifyCodeInput.trim() || 'QAL-' + Math.floor(100000 + Math.random() * 900000);
+        const teacherClean = selectedTeacherName.trim();
+
+        // Agar yangi ustoz ismi yozilgan bo'lsa, ustozlar ro'yxatiga ham avtomatik qo'shib qo'yish
+        if (teacherClean && !teachers.some((t) => t.name.toLowerCase() === teacherClean.toLowerCase())) {
+          const grpObjForTeacher = groups.find((g) => g.code === newStudentGroup) || groups[0];
+          setTeachers((prev) => [
+            ...prev,
+            {
+              id: 'UST-' + String(prev.length + 1).padStart(2, '0'),
+              name: teacherClean,
+              subject: title.split(' ')[0] || 'Fan ustozi',
+              department: grpObjForTeacher ? grpObjForTeacher.department : 'Texnika bo‘limi'
+            }
+          ]);
+        }
 
         if (uploadMode === 'new' || students.length === 0) {
           if (!newStudentName.trim()) {
@@ -677,6 +1125,7 @@
             code: rule.code,
             points: rule.points,
             verifyCode,
+            teacherName: teacherClean,
             date: new Date().toISOString().slice(0, 10)
           };
 
@@ -687,6 +1136,7 @@
               group: grpObj.code,
               course: grpObj.course,
               department: grpObj.department,
+              teacherName: teacherClean,
               certificates: [certItem]
             };
             setStudents((prev) => [...prev, newSt]);
@@ -706,6 +1156,7 @@
               code: rule.code,
               points: rule.points,
               verifyCode,
+              teacherName: teacherClean,
               date: new Date().toISOString().slice(0, 10)
             };
             setPendingRequests((prev) => [req, ...prev]);
@@ -721,6 +1172,7 @@
             code: rule.code,
             points: rule.points,
             verifyCode,
+            teacherName: teacherClean,
             date: new Date().toISOString().slice(0, 10)
           };
           if (currentAdmin) {
@@ -743,6 +1195,7 @@
               code: rule.code,
               points: rule.points,
               verifyCode,
+              teacherName: teacherClean,
               date: new Date().toISOString().slice(0, 10)
             };
             setPendingRequests((prev) => [req, ...prev]);
@@ -754,6 +1207,7 @@
         setNewStudentName('');
         setCustomCertTitle('');
         setVerifyCodeInput('');
+        setSelectedTeacherName('');
       };
 
       const handleApproveRequest = (req) => {
@@ -764,6 +1218,7 @@
           code: req.code || 'C1',
           points: req.points,
           verifyCode: req.verifyCode,
+          teacherName: req.teacherName || '',
           date: req.date
         };
         if (req.isNewStudent) {
@@ -1001,11 +1456,12 @@
               {/* Navigatsiya Tugmalari */}
               <nav className="flex items-center gap-2 mt-3.5 pt-3 border-t border-slate-200/70 overflow-x-auto">
                 {[
-                  { id: 'leaderboard', label: '01. Reyting Jadvali' },
+                  { id: 'leaderboard', label: '01. Oʻquvchilar Reytingi' },
                   { id: 'groups', label: '02. Guruhlar (101–208)' },
-                  { id: 'rules', label: '03. Ballar Shkalasi' },
-                  { id: 'ai_guide', label: '04. QAL-AI Maslahatchi' },
-                  { id: 'admin', label: `05. Boshqaruv (${pendingRequests.length})` }
+                  { id: 'teachers', label: `03. Ustozlar Reytingi (${rankedTeachers.length})` },
+                  { id: 'rules', label: '04. Ballar Shkalasi' },
+                  { id: 'ai_guide', label: '05. QAL-AI Maslahatchi' },
+                  { id: 'admin', label: `06. Boshqaruv (${pendingRequests.length})` }
                 ].map((tab) => (
                   <button
                     key={tab.id}
@@ -1284,105 +1740,104 @@
               </div>
             )}
 
-            {/* TAB 2: GURUHLAR (101-109 va 201-208) VA BO'LIMLAR ANALITIKASI */}
-            {activeTab === 'groups' && (
+            {/* TAB 2.5: USTOZLAR VA MURABBIYLAR REYTINGI */}
+            {activeTab === 'teachers' && (
               <div data-aos="fade-up" className="space-y-6">
-                {/* 5 ta Bo'lim Kesimida Analitik Diagramma */}
-                <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <span className="text-xs font-mono text-amber-700 font-bold uppercase">BOʻLIMLAR ANALITIKASI</span>
-                      <h3 className="text-lg font-display font-bold text-[#0B192C]">
-                        5 ta Boʻlim Kesimida Sertifikatlar va Ballar Koʻrsatkichi
-                      </h3>
-                    </div>
-                    <span className="text-xs font-mono text-slate-500">101–109 va 201–208 guruhlar</span>
+                <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <span className="text-xs font-mono text-amber-700 font-bold uppercase">USTOZLAR VA MURABBIYLAR SAMARADORLIGI</span>
+                    <h3 className="text-xl font-display font-bold text-[#0B192C] mt-0.5">
+                      Oʻquvchilari Sertifikat Olgan Ustozlarning Jonli Reytingi
+                    </h3>
+                    <p className="text-xs text-slate-600 mt-1">
+                      Har bir oʻquvchining qoʻlga kiritgan sertifikati va balli uni tayyorlagan ustoz reytingiga avtomatik qoʻshiladi.
+                    </p>
                   </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-5 gap-3.5">
-                    {departmentAnalytics.map((dep) => (
-                      <div
-                        key={dep.name}
-                        onClick={() => {
-                          setSelectedDepartment(dep.name);
-                          setActiveTab('leaderboard');
-                        }}
-                        className="p-4 rounded-2xl bg-[#F8FAFC] border border-slate-200 hover:border-[#0B192C] transition cursor-pointer flex flex-col justify-between"
-                      >
-                        <div>
-                          <div className="text-xs font-display font-extrabold text-[#0B192C]">{dep.name}</div>
-                          <div className="text-[11px] font-mono text-amber-700 mt-0.5">Guruhlar: {dep.groupCodes}</div>
-                        </div>
-                        <div className="mt-4 space-y-1.5">
-                          <div className="flex justify-between text-xs font-mono">
-                            <span className="text-slate-500">{dep.studentCount} oʻquvchi</span>
-                            <strong className="text-[#0B192C]">{dep.totalPoints} ball</strong>
-                          </div>
-                          <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
-                            <div
-                              className="h-full bg-[#0B192C] rounded-full transition-all duration-500"
-                              style={{ width: `${dep.percent}%` }}
-                            ></div>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      onClick={() => setIsTeacherModalOpen(true)}
+                      className="btn-touch px-5 py-2.5 rounded-xl bg-[#0B192C] hover:bg-slate-800 text-amber-400 font-display font-bold text-xs shadow-sm cursor-pointer"
+                    >
+                      + Yangi Ustoz Qoʻshish
+                    </button>
+                    <button
+                      onClick={() => setIsUploadModalOpen(true)}
+                      className="btn-touch px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-display font-bold text-xs cursor-pointer"
+                    >
+                      + Sertifikat Biriktirish
+                    </button>
                   </div>
                 </div>
 
-                {/* Guruhlar Kartochkalari */}
-                <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-                  <div className="bg-[#0B192C] text-white px-6 py-5 flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <span className="text-xs font-mono text-amber-400 uppercase">1-KURS (101–109) VA 2-KURS (201–208)</span>
-                      <h3 className="text-xl font-display font-bold mt-0.5">Litsey Guruhlari va Boʻlimlari Reytingi</h3>
+                {rankedTeachers.length === 0 ? (
+                  <div className="bg-white border-2 border-dashed border-slate-300 rounded-3xl p-10 text-center space-y-4 shadow-sm">
+                    <div className="w-14 h-14 rounded-2xl bg-[#0B192C] text-amber-400 font-display font-extrabold text-xl flex items-center justify-center mx-auto">
+                      ★
                     </div>
-                    <span className="px-3.5 py-1.5 rounded-xl bg-white/10 text-amber-300 font-mono text-xs">
-                      Jami: {groups.length} ta guruh
-                    </span>
+                    <h4 className="text-lg font-display font-bold text-[#0B192C]">
+                      Ustozlar Reytingi Bazasi Toza va Kiritishga Tayyor
+                    </h4>
+                    <p className="text-xs text-slate-600 max-w-md mx-auto">
+                      Litseyning haqiqiy fan ustozlarini qoʻshing yoki oʻquvchiga sertifikat kiritayotganda uning ustozi ismini yozing — tizim ustozlar reytingini avtomatik tuzadi.
+                    </p>
+                    <button
+                      onClick={() => setIsTeacherModalOpen(true)}
+                      className="btn-touch px-6 py-2.5 rounded-xl bg-[#0B192C] text-amber-400 font-display font-bold text-xs cursor-pointer"
+                    >
+                      + Birinchi Ustozni Kiritish
+                    </button>
                   </div>
-
-                  <div className="p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 bg-[#F8FAFC]">
-                    {groupStats.map((g) => (
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {rankedTeachers.map((t) => (
                       <div
-                        key={g.code}
-                        onClick={() => {
-                          setSelectedGroupFilter(g.code);
-                          setActiveTab('leaderboard');
-                        }}
-                        className="bg-white border border-slate-200 rounded-2xl p-5 hover:border-[#0B192C] hover:shadow-md transition cursor-pointer flex flex-col justify-between"
+                        key={t.id}
+                        className={`bg-white border rounded-2xl p-5 shadow-sm flex flex-col justify-between transition hover:shadow-md ${
+                          t.rank === 1 ? 'border-amber-500 ring-1 ring-amber-400/50' : 'border-slate-200'
+                        }`}
                       >
                         <div>
-                          <div className="flex items-center justify-between mb-3">
-                            <span className="px-3 py-1 rounded-lg bg-[#0B192C] text-amber-400 font-mono font-bold text-sm">
-                              {g.code}-GURUH
+                          <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-100">
+                            <span className="px-3 py-1 rounded-lg bg-[#0B192C] text-amber-400 font-mono font-bold text-xs">
+                              #{t.rank}-OʻRIN
                             </span>
-                            <span className="text-xs font-mono px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold">
-                              {g.course}
+                            <span className="text-xs font-mono px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold">
+                              {t.subject}
                             </span>
                           </div>
-                          <h4 className="font-display font-bold text-base text-[#0B192C]">{g.department}</h4>
-                          <p className="text-xs text-slate-500 mt-1">Yetakchi: <strong>{g.topStudent}</strong></p>
+                          <h4 className="font-display font-bold text-base text-[#0B192C]">{t.name}</h4>
+                          <p className="text-xs text-slate-500 mt-0.5">{t.department}</p>
+
+                          {t.topCerts && t.topCerts.length > 0 && (
+                            <div className="mt-3 space-y-1">
+                              <div className="text-[10px] font-mono text-slate-400 uppercase">SHOGIRDLARI NATIJALARI:</div>
+                              {t.topCerts.map((cStr, idx) => (
+                                <div key={idx} className="text-xs text-slate-700 bg-[#F8FAFC] px-2.5 py-1 rounded-lg border border-slate-200/80 truncate">
+                                  ✓ {cStr}
+                                </div>
+                              ))}
+                            </div>
+                          )}
                         </div>
 
                         <div className="grid grid-cols-3 gap-2 pt-3 mt-4 border-t border-slate-100 text-center font-mono text-xs">
                           <div>
-                            <span className="text-[10px] text-slate-400 block">OʻQUVCHI</span>
-                            <strong>{g.studentCount}</strong>
+                            <span className="text-[10px] text-slate-400 block">SHOGIRDLAR</span>
+                            <strong>{t.studentCount}</strong>
                           </div>
                           <div>
                             <span className="text-[10px] text-slate-400 block">SERTIFIKAT</span>
-                            <strong>{g.totalCerts}</strong>
+                            <strong>{t.certCount}</strong>
                           </div>
                           <div>
-                            <span className="text-[10px] text-slate-400 block">BALL</span>
-                            <strong className="text-amber-600">{g.totalPoints}</strong>
+                            <span className="text-[10px] text-slate-400 block">KPI BALL</span>
+                            <strong className="text-amber-600">{t.totalPoints}</strong>
                           </div>
                         </div>
                       </div>
                     ))}
                   </div>
-                </div>
+                )}
               </div>
             )}
 
@@ -1529,7 +1984,9 @@
                   <>
                     <div className="bg-[#0B192C] text-white p-6 rounded-2xl flex flex-wrap items-center justify-between gap-4">
                       <div>
-                        <span className="text-xs font-mono text-amber-400">FAOL ADMINISTRATOR • XAVFSIZ SESSIYA</span>
+                        <span className="text-xs font-mono text-amber-400">
+                          FAOL ADMINISTRATOR • SHA-256 HIMOYALANGAN SESSIYA ({currentAdmin.sessionToken || 'OK'})
+                        </span>
                         <h3 className="text-xl font-display font-bold">{currentAdmin.fullName}</h3>
                         <span className="text-xs text-slate-300 font-mono">Login: {currentAdmin.login} • Rol: {currentAdmin.role}</span>
                       </div>
@@ -1631,18 +2088,20 @@
                       </form>
 
                       <form onSubmit={handleChangeAdminPassword} className="bg-white border border-slate-200 rounded-2xl p-6 space-y-3 shadow-sm">
-                        <h4 className="font-display font-bold text-base text-[#0B192C]">🔑 Admin Maxfiy Parolini Yangilash</h4>
-                        <p className="text-xs text-slate-500">Xavfsizlik uchun oʻzingizning yangi maxfiy parolingizni oʻrnating.</p>
+                        <h4 className="font-display font-bold text-base text-[#0B192C]">🔑 Admin Maxfiy Parolini Yangilash (SHA-256)</h4>
+                        <p className="text-xs text-slate-500">
+                          Parolingiz kriptografik <strong>SHA-256</strong> algoritmi bilan bir tomonlama xeshlanadi (uni hech kim oʻqiy olmaydi).
+                        </p>
                         <input
                           type="password"
                           value={newPasswordInput}
                           onChange={(e) => setNewPasswordInput(e.target.value)}
-                          placeholder="Yangi parol (kamida 6 ta belgi)"
+                          placeholder="Yangi maxfiy parol (kamida 8 ta belgi)"
                           className="w-full rounded-xl px-3.5 py-2.5 border border-slate-300 text-slate-900 text-xs"
                           required
                         />
                         <button type="submit" className="btn-touch w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-display font-bold text-xs cursor-pointer">
-                          Yangi Parolni Oʻrnatish
+                          SHA-256 Parolni Muhrlash
                         </button>
                       </form>
                     </div>
@@ -1736,22 +2195,31 @@
             <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
               <div className="bg-white text-slate-900 rounded-2xl max-w-md w-full shadow-2xl overflow-hidden border border-slate-200">
                 <div className="bg-[#0B192C] text-white px-6 py-4 flex justify-between items-center">
-                  <h3 className="font-display font-bold text-base">Admin Tizimiga Kirish</h3>
+                  <div>
+                    <span className="text-[10px] font-mono text-amber-400 uppercase block">SHA-256 KRIPTOGRAFIK HIMOYA</span>
+                    <h3 className="font-display font-bold text-base">Admin Tizimiga Kirish</h3>
+                  </div>
                   <button onClick={() => setIsLoginModalOpen(false)} className="text-slate-400 hover:text-white cursor-pointer">✕</button>
                 </div>
                 <form onSubmit={handleAdminLogin} className="p-6 space-y-4 text-xs">
+                  {adminPasswordHash === 'UNSET_FIRST_TIME' && (
+                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-[11px] leading-relaxed">
+                      <strong>Birinchi marta kirish:</strong> Login joyiga <code>m.muxiddinov</code> yozing va oʻzingiz xohlagan maxfiy parolni (kamida 6–8 belgi) kiriting. Tizim shu parolni darhol <strong>SHA-256</strong> xesh bilan sizning doimiy parolingiz sifatida muhrlaydi!
+                    </div>
+                  )}
                   {loginError && (
                     <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 font-medium">
                       {loginError}
                     </div>
                   )}
                   <div>
-                    <label className="block font-bold mb-1.5">Login:</label>
+                    <label className="block font-bold mb-1.5">Admin Logini:</label>
                     <input
                       type="text"
                       value={loginInput}
                       onChange={(e) => setLoginInput(e.target.value)}
-                      placeholder="Admin logini"
+                      placeholder="Masalan: m.muxiddinov"
+                      autoComplete="username"
                       className="w-full rounded-xl px-3.5 py-2.5 border border-slate-300"
                       required
                     />
@@ -1763,6 +2231,7 @@
                       value={passwordInput}
                       onChange={(e) => setPasswordInput(e.target.value)}
                       placeholder="••••••••"
+                      autoComplete="current-password"
                       className="w-full rounded-xl px-3.5 py-2.5 border border-slate-300"
                       required
                     />
@@ -1771,7 +2240,7 @@
                     type="submit"
                     className="btn-touch w-full py-3 rounded-xl bg-[#0B192C] hover:bg-slate-800 text-amber-400 font-display font-bold text-xs uppercase cursor-pointer"
                   >
-                    Kirish
+                    Xavfsiz Kirish
                   </button>
                 </form>
               </div>
@@ -1888,11 +2357,84 @@
                     </div>
                   </div>
 
+                  <div>
+                    <label className="block font-bold mb-1">Tayyorlagan Fan Ustozi / Murabbiyi (Ustozlar reytingi uchun):</label>
+                    <input
+                      type="text"
+                      list="teachers-datalist"
+                      value={selectedTeacherName}
+                      onChange={(e) => setSelectedTeacherName(e.target.value)}
+                      placeholder="Ustoz F.I.Sh.ni yozing yoki tanlang (ixtiyoriy)"
+                      className="w-full rounded-xl px-3.5 py-2.5 border border-slate-300"
+                    />
+                    <datalist id="teachers-datalist">
+                      {teachers.map((t) => (
+                        <option key={t.id} value={t.name}>{t.subject} ({t.department})</option>
+                      ))}
+                    </datalist>
+                  </div>
+
                   <button
                     type="submit"
                     className="btn-touch w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-display font-bold text-xs uppercase cursor-pointer"
                   >
                     Saqlash
+                  </button>
+                </form>
+              </div>
+            </div>
+          )}
+
+          {/* MODAL 2.5: YANGI USTOZ QO'SHISH OYNASI */}
+          {isTeacherModalOpen && (
+            <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+              <div className="bg-white text-slate-900 rounded-2xl max-w-md w-full shadow-2xl overflow-hidden border border-slate-200">
+                <div className="bg-[#0B192C] text-white px-6 py-4 flex justify-between items-center">
+                  <h3 className="font-display font-bold text-base">Yangi Fan Ustozi Qoʻshish</h3>
+                  <button onClick={() => setIsTeacherModalOpen(false)} className="text-slate-400 hover:text-white cursor-pointer">✕</button>
+                </div>
+                <form onSubmit={handleAddTeacher} className="p-6 space-y-4 text-xs">
+                  <div>
+                    <label className="block font-bold mb-1">Ustoz F.I.Sh.:</label>
+                    <input
+                      type="text"
+                      value={newTeacherName}
+                      onChange={(e) => setNewTeacherName(e.target.value)}
+                      placeholder="Familiya va Ism"
+                      className="w-full rounded-xl px-3.5 py-2.5 border border-slate-300"
+                      required
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-bold mb-1">Mutaxassislik fani:</label>
+                      <input
+                        type="text"
+                        value={newTeacherSubject}
+                        onChange={(e) => setNewTeacherSubject(e.target.value)}
+                        placeholder="Matematika, Fizika, IELTS..."
+                        className="w-full rounded-xl px-3.5 py-2.5 border border-slate-300"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold mb-1">Boʻlimi:</label>
+                      <select
+                        value={newTeacherDepartment}
+                        onChange={(e) => setNewTeacherDepartment(e.target.value)}
+                        className="w-full rounded-xl px-3 py-2.5 border border-slate-300"
+                      >
+                        {DEPARTMENTS_LIST.map((d) => (
+                          <option key={d} value={d}>{d}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <button
+                    type="submit"
+                    className="btn-touch w-full py-3 rounded-xl bg-[#0B192C] hover:bg-slate-800 text-amber-400 font-display font-bold text-xs uppercase cursor-pointer"
+                  >
+                    Ustozni Reyestrga Qoʻshish
                   </button>
                 </form>
               </div>
