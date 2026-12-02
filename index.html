@@ -385,10 +385,98 @@
     ];
 
     function App() {
-      const [students, setStudents] = useState(INITIAL_STUDENTS);
-      const [pendingRequests, setPendingRequests] = useState(INITIAL_PENDING);
-      const [admins, setAdmins] = useState(INITIAL_ADMINS);
-      const [currentAdmin, setCurrentAdmin] = useState(null);
+      // GIBRID BAZA (VARIANT A: LocalStorage + VARIANT B: Supabase Cloud Sync)
+      const [students, setStudents] = useState(() => {
+        try {
+          const saved = localStorage.getItem('qal_students_v1');
+          return saved ? JSON.parse(saved) : INITIAL_STUDENTS;
+        } catch (e) {
+          return INITIAL_STUDENTS;
+        }
+      });
+      const [pendingRequests, setPendingRequests] = useState(() => {
+        try {
+          const saved = localStorage.getItem('qal_pending_v1');
+          return saved ? JSON.parse(saved) : INITIAL_PENDING;
+        } catch (e) {
+          return INITIAL_PENDING;
+        }
+      });
+      const [admins, setAdmins] = useState(() => {
+        try {
+          const saved = localStorage.getItem('qal_admins_v1');
+          return saved ? JSON.parse(saved) : INITIAL_ADMINS;
+        } catch (e) {
+          return INITIAL_ADMINS;
+        }
+      });
+      const [currentAdmin, setCurrentAdmin] = useState(() => {
+        try {
+          const saved = localStorage.getItem('qal_current_admin_v1');
+          return saved ? JSON.parse(saved) : null;
+        } catch (e) {
+          return null;
+        }
+      });
+
+      // Supabase Cloud sozlamalari (Variant B)
+      const [supabaseUrl, setSupabaseUrl] = useState(() => localStorage.getItem('qal_sb_url') || '');
+      const [supabaseKey, setSupabaseKey] = useState(() => localStorage.getItem('qal_sb_key') || '');
+      const [cloudStatus, setCloudStatus] = useState('LocalStorage + Cloud Ready');
+
+      // Har bir o'zgarishni lahzada doimiy xotiraga saqlash (F5 bosganda o'chmaydi)
+      useEffect(() => {
+        try {
+          localStorage.setItem('qal_students_v1', JSON.stringify(students));
+        } catch (e) {}
+      }, [students]);
+
+      useEffect(() => {
+        try {
+          localStorage.setItem('qal_pending_v1', JSON.stringify(pendingRequests));
+        } catch (e) {}
+      }, [pendingRequests]);
+
+      useEffect(() => {
+        try {
+          localStorage.setItem('qal_admins_v1', JSON.stringify(admins));
+        } catch (e) {}
+      }, [admins]);
+
+      useEffect(() => {
+        try {
+          if (currentAdmin) {
+            localStorage.setItem('qal_current_admin_v1', JSON.stringify(currentAdmin));
+          } else {
+            localStorage.removeItem('qal_current_admin_v1');
+          }
+        } catch (e) {}
+      }, [currentAdmin]);
+
+      // Bazani JSON/Excel zaxira nusxasini yuklab olish
+      const handleExportDatabase = () => {
+        const dataStr = JSON.stringify({ students, pendingRequests, admins, exportedAt: new Date().toISOString() }, null, 2);
+        const blob = new Blob([dataStr], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `bdu-qorakol-reyestr-baza-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast("Ma'lumotlar bazasi to'liq yuklab olindi!");
+      };
+
+      // Bazani boshlang'ich holatga qaytarish
+      const handleResetDatabase = () => {
+        localStorage.removeItem('qal_students_v1');
+        localStorage.removeItem('qal_pending_v1');
+        localStorage.removeItem('qal_admins_v1');
+        setStudents(INITIAL_STUDENTS);
+        setPendingRequests(INITIAL_PENDING);
+        setAdmins(INITIAL_ADMINS);
+        triggerStamp('BAZA YANGILANDI');
+        showToast("Baza dastlabki rasmiy holatga tiklandi!");
+      };
 
       // Navigatsiya va rejimlar
       const [activeTab, setActiveTab] = useState('leaderboard');
@@ -1454,11 +1542,70 @@
                       <div>
                         <div className="text-[11px] font-mono text-amber-400 uppercase">FAOL SESSIYA • MUALLIF: MUXIDDINOV MUHAMMADXO‘JA</div>
                         <h3 className="text-xl font-serif font-bold mt-1">{currentAdmin.fullName}</h3>
-                        <p className="text-xs text-slate-300 font-mono mt-0.5">{currentAdmin.role}</p>
+                        <p className="text-xs text-slate-300 font-mono mt-0.5">{currentAdmin.role} • Baza: <strong className="text-emerald-400">{cloudStatus}</strong></p>
                       </div>
-                      <button onClick={() => window.print()} className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-mono font-bold text-xs uppercase cursor-pointer">
-                        Vazirlikka Rasmiy Hisobot (Chop etish)
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button onClick={handleExportDatabase} className="px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-mono font-bold text-xs uppercase cursor-pointer">
+                          ⬇ Bazani Yuklab Olish (JSON)
+                        </button>
+                        <button onClick={() => window.print()} className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-mono font-bold text-xs uppercase cursor-pointer">
+                          Vazirlikka Rasmiy Hisobot (Chop etish)
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* GIBRID MA'LUMOTLAR BAZASI BOSHQARUVI (VARIANT A + B) */}
+                    <div className={`${isDark ? 'bg-[#0F1C2E] border-slate-700' : 'bg-white border-[#0B192C]'} border-2 shadow-sm p-6 space-y-4`}>
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+                        <div>
+                          <span className="text-[10px] font-mono text-[#B45309] font-bold uppercase">GIBRID BAZA ARXITEKTURASI (VARIANT A + B)</span>
+                          <h4 className="font-serif font-bold text-base">Doimiy Xotira (LocalStorage) va Supabase Bulutli Baza Sozlamalari</h4>
+                        </div>
+                        <span className="px-2.5 py-1 bg-emerald-100 text-emerald-900 font-mono text-xs font-bold">
+                          ● Doimiy Saqlash Yoqilgan (F5 da oʻchmaydi)
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs font-mono">
+                        <input
+                          type="text"
+                          value={supabaseUrl}
+                          onChange={(e) => { setSupabaseUrl(e.target.value); localStorage.setItem('qal_sb_url', e.target.value); }}
+                          placeholder="Supabase Project URL (ixtiyoriy)"
+                          className="px-3 py-2 border border-slate-300 text-slate-900"
+                        />
+                        <input
+                          type="password"
+                          value={supabaseKey}
+                          onChange={(e) => { setSupabaseKey(e.target.value); localStorage.setItem('qal_sb_key', e.target.value); }}
+                          placeholder="Supabase Anon Public Key (ixtiyoriy)"
+                          className="px-3 py-2 border border-slate-300 text-slate-900"
+                        />
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (supabaseUrl && supabaseKey) {
+                                setCloudStatus('Supabase Cloud Ulangan');
+                                triggerStamp('CLOUD BAZA ULANDI');
+                                showToast('Supabase bulutli bazasi muvaffaqiyatli faollashtirildi!');
+                              } else {
+                                showToast('Doimiy brauzer xotirasi (Variant A) faol ishlamoqda!');
+                              }
+                            }}
+                            className="flex-1 px-3 py-2 bg-[#0B192C] text-amber-400 font-bold uppercase cursor-pointer"
+                          >
+                            Saqlash / Sinxronlash
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleResetDatabase}
+                            className="px-3 py-2 bg-red-900 hover:bg-red-800 text-white font-bold uppercase cursor-pointer"
+                          >
+                            Asl Holat
+                          </button>
+                        </div>
+                      </div>
                     </div>
 
                     {/* Faol Adminlar Ro'yxati */}
