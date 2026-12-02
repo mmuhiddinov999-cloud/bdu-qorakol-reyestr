@@ -382,6 +382,41 @@
       const [newGroupCourse, setNewGroupCourse] = useState('1-kurs');
       const [newGroupDepartment, setNewGroupDepartment] = useState('Texnika bo‘limi');
       const [newPasswordInput, setNewPasswordInput] = useState('');
+      const [newAdminName, setNewAdminName] = useState('');
+      const [newAdminLogin, setNewAdminLogin] = useState('');
+      const [newAdminRole, setNewAdminRole] = useState('Bo‘lim Koordinatori');
+      const [isPromoteConfirmOpen, setIsPromoteConfirmOpen] = useState(false);
+
+      // Xavfsizlik Audit Jurnali (2-Qadam)
+      const [auditLogs, setAuditLogs] = useState(() => {
+        try {
+          const saved = localStorage.getItem('qal_v6_audit_logs');
+          return saved ? JSON.parse(saved) : [
+            {
+              id: 'LOG-INIT',
+              time: new Date().toLocaleString('uz-UZ'),
+              actor: 'Muxiddinov Muhammadxo‘ja',
+              action: 'Reyting platformasi v6.0 xavfsiz rejimi ishga tushirildi'
+            }
+          ];
+        } catch (e) {
+          return [];
+        }
+      });
+
+      const addAuditLog = (actionText, actorName) => {
+        const entry = {
+          id: 'LOG-' + Date.now(),
+          time: new Date().toLocaleString('uz-UZ'),
+          actor: actorName || (currentAdmin ? currentAdmin.fullName : 'Tizim'),
+          action: actionText
+        };
+        setAuditLogs((prev) => [entry, ...prev.slice(0, 49)]);
+      };
+
+      useEffect(() => {
+        try { localStorage.setItem('qal_v6_audit_logs', JSON.stringify(auditLogs)); } catch (e) {}
+      }, [auditLogs]);
 
       // O'quvchi ma'lumotnomasi modal va tekshiruv
       const [selectedStudentForModal, setSelectedStudentForModal] = useState(null);
@@ -500,6 +535,7 @@
           setPasswordInput('');
           setLoginError('');
           setFailedLoginAttempts(0);
+          addAuditLog(`Admin tizimga kirdi (${foundAdmin.login})`, foundAdmin.fullName);
           showToast(`Xush kelibsiz, ${foundAdmin.fullName}!`);
         } else {
           const nextAttempts = failedLoginAttempts + 1;
@@ -523,7 +559,73 @@
         setAdminPasswordHash(encoded);
         localStorage.setItem('qal_v6_pwd_key', encoded);
         setNewPasswordInput('');
+        addAuditLog('Admin maxfiy paroli yangilandi va shifrlandi');
         showToast('Admin paroli yangilandi va shifrlandi!');
+      };
+
+      const handleAddAdmin = (e) => {
+        e.preventDefault();
+        const cleanName = newAdminName.trim();
+        const cleanLogin = newAdminLogin.trim().toLowerCase();
+        if (!cleanName || !cleanLogin) return;
+        if (admins.some((a) => a.login.toLowerCase() === cleanLogin)) {
+          showToast('Bu login allaqachon mavjud!');
+          return;
+        }
+        const newAdm = {
+          id: 'ADM-0' + (admins.length + 1),
+          fullName: cleanName,
+          login: cleanLogin,
+          role: newAdminRole,
+          status: 'Online'
+        };
+        setAdmins((prev) => [...prev, newAdm]);
+        setNewAdminName('');
+        setNewAdminLogin('');
+        addAuditLog(`Yangi administrator qo‘shildi: ${cleanName} (${cleanLogin})`);
+        showToast(`${cleanName} adminlar ro‘yxatiga qo‘shildi!`);
+      };
+
+      const handleExportJsonBackup = () => {
+        const backupData = {
+          exportedAt: new Date().toISOString(),
+          author: 'Muxiddinov Muhammadxo‘ja',
+          groups,
+          students,
+          graduatesArchive
+        };
+        const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `BDU_Qorakol_Baza_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        addAuditLog('Ma’lumotlar bazasidan to‘liq JSON zaxira nusxa olindi');
+        showToast('Baza zaxira nusxasi (.json) yuklab olindi!');
+      };
+
+      const handleImportJsonBackup = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const parsed = JSON.parse(ev.target.result);
+            if (Array.isArray(parsed.students)) {
+              setStudents(parsed.students);
+              if (Array.isArray(parsed.groups)) setGroups(parsed.groups);
+              if (Array.isArray(parsed.graduatesArchive)) setGraduatesArchive(parsed.graduatesArchive);
+              addAuditLog(`JSON zaxira faylidan ${parsed.students.length} nafar o‘quvchi tiklandi`);
+              showToast(`${parsed.students.length} nafar o‘quvchi bazaga muvaffaqiyatli yuklandi!`);
+            } else {
+              showToast('Fayl formati noto‘g‘ri!');
+            }
+          } catch (err) {
+            showToast('JSON faylni o‘qishda xatolik!');
+          }
+        };
+        reader.readAsText(file);
       };
 
       // O'quvchi yoki Sertifikat Qo'shish
@@ -560,6 +662,7 @@
               certificates: [certItem]
             };
             setStudents((prev) => [...prev, newSt]);
+            addAuditLog(`Yangi o‘quvchi kiritildi: ${newSt.name} (${newSt.group}-guruh, +${rule.points} ball)`);
             showToast(`${newSt.name} (${newSt.group}-guruh) reytingga qo‘shildi!`);
           } else {
             const req = {
@@ -598,6 +701,7 @@
                 s.id === target.id ? { ...s, certificates: [certItem, ...(s.certificates || [])] } : s
               )
             );
+            addAuditLog(`${target.name} (${target.group}-guruh) uchun yangi sertifikat qo‘shildi (+${rule.points} ball)`);
             showToast(`${target.name}ga +${rule.points} ball qo‘shildi!`);
           } else {
             const req = {
@@ -652,14 +756,12 @@
           );
         }
         setPendingRequests((prev) => prev.filter((r) => r.id !== req.id));
+        addAuditLog(`Moderatsiya arizasi tasdiqlandi: ${req.studentName} (+${req.points} ball)`);
         showToast(`${req.studentName} sertifikati tasdiqlandi!`);
       };
 
       // YANGI O'QUV YILIGA O'TKAZISH (1-kurs -> 2-kurs)
       const handlePromoteAcademicYear = () => {
-        if (!window.confirm("Diqqat! Barcha 2-kurs (201-208) o‘quvchilari Bitiruvchilar arxiviga o‘tkaziladi, 1-kurs (101-109) o‘quvchilari esa avtomatik 2-kursga (201-209) ko‘chiriladi. Tasdiqlaysizmi?")) {
-          return;
-        }
         const currentSecondYears = rankedStudents.filter((s) => s.course === '2-kurs' || s.group.startsWith('2'));
         const currentFirstYears = rankedStudents.filter((s) => s.course === '1-kurs' || s.group.startsWith('1'));
 
@@ -691,6 +793,8 @@
           ...prev
         ]);
         setStudents(promotedStudents);
+        setIsPromoteConfirmOpen(false);
+        addAuditLog(`Yangi o‘quv yiliga o‘tkazildi: ${currentSecondYears.length} bitiruvchi arxivga, ${promotedStudents.length} o‘quvchi 2-kursga`);
         showToast(`Yangi o‘quv yiliga o‘tildi: ${currentSecondYears.length} nafar bitiruvchi arxivga, ${promotedStudents.length} nafar 1-kurs 2-kursga o‘tdi!`);
       };
 
@@ -1351,12 +1455,13 @@
                   <>
                     <div className="bg-[#0B192C] text-white p-6 rounded-2xl flex flex-wrap items-center justify-between gap-4">
                       <div>
-                        <span className="text-xs font-mono text-amber-400">FAOL ADMINISTRATOR</span>
+                        <span className="text-xs font-mono text-amber-400">FAOL ADMINISTRATOR • XAVFSIZ SESSIYA</span>
                         <h3 className="text-xl font-display font-bold">{currentAdmin.fullName}</h3>
+                        <span className="text-xs text-slate-300 font-mono">Login: {currentAdmin.login} • Rol: {currentAdmin.role}</span>
                       </div>
                       <div className="flex flex-wrap gap-2">
                         <button
-                          onClick={handlePromoteAcademicYear}
+                          onClick={() => setIsPromoteConfirmOpen(true)}
                           className="btn-touch px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-display font-bold text-xs cursor-pointer"
                         >
                           🔄 Yangi Oʻquv Yiliga Oʻtkazish (1-kurs → 2-kurs)
@@ -1365,8 +1470,18 @@
                           onClick={handleExportCsv}
                           className="btn-touch px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-display font-bold text-xs cursor-pointer"
                         >
-                          ⬇ Excel Eksport
+                          ⬇ Excel (CSV)
                         </button>
+                        <button
+                          onClick={handleExportJsonBackup}
+                          className="btn-touch px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 font-display font-bold text-xs cursor-pointer"
+                        >
+                          💾 Baza Zaxirasi (JSON)
+                        </button>
+                        <label className="btn-touch px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-600 font-display font-bold text-xs cursor-pointer">
+                          📂 Bazani Tiklash
+                          <input type="file" accept=".json" onChange={handleImportJsonBackup} className="hidden" />
+                        </label>
                       </div>
                     </div>
 
@@ -1456,6 +1571,73 @@
                           Yangi Parolni Oʻrnatish
                         </button>
                       </form>
+                    </div>
+
+                    {/* Yangi Admin Qo'shish va Xavfsizlik Audit Jurnali */}
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
+                      <form onSubmit={handleAddAdmin} className="md:col-span-5 bg-white border border-slate-200 rounded-2xl p-6 space-y-3 shadow-sm">
+                        <h4 className="font-display font-bold text-base text-[#0B192C]">👤 Masʼul Admin Qoʻshish</h4>
+                        <p className="text-xs text-slate-500">Direktor oʻrinbosari yoki boʻlim boshliqlariga admin huquqini berish.</p>
+                        <input
+                          type="text"
+                          value={newAdminName}
+                          onChange={(e) => setNewAdminName(e.target.value)}
+                          placeholder="F.I.Sh. (masalan: Ro‘ziyev Sardorbek)"
+                          className="w-full rounded-xl px-3.5 py-2.5 border border-slate-300 text-slate-900 text-xs"
+                          required
+                        />
+                        <div className="grid grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            value={newAdminLogin}
+                            onChange={(e) => setNewAdminLogin(e.target.value)}
+                            placeholder="Login (s.roziyev)"
+                            className="rounded-xl px-3.5 py-2.5 border border-slate-300 text-slate-900 text-xs"
+                            required
+                          />
+                          <select
+                            value={newAdminRole}
+                            onChange={(e) => setNewAdminRole(e.target.value)}
+                            className="rounded-xl px-3 py-2.5 border border-slate-300 text-slate-900 text-xs"
+                          >
+                            <option value="Bo‘lim Koordinatori">Bo‘lim Koordinatori</option>
+                            <option value="O‘quv Bo‘limi">O‘quv Bo‘limi</option>
+                            <option value="Rahbariyat">Rahbariyat</option>
+                          </select>
+                        </div>
+                        <button type="submit" className="btn-touch w-full py-2.5 rounded-xl bg-[#0B192C] text-amber-400 font-display font-bold text-xs cursor-pointer">
+                          Adminni Qoʻshish
+                        </button>
+                        <div className="pt-2 space-y-1.5">
+                          <div className="text-[11px] font-mono text-slate-500 font-bold">ROʻYXATDAGI ADMINLAR ({admins.length}):</div>
+                          {admins.map((a) => (
+                            <div key={a.id} className="flex items-center justify-between text-xs px-3 py-1.5 rounded-lg bg-[#F8FAFC] border border-slate-200">
+                              <span><strong>{a.fullName}</strong> ({a.login})</span>
+                              <span className="text-[10px] font-mono text-emerald-700">{a.role}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </form>
+
+                      <div className="md:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 space-y-3 shadow-sm">
+                        <div className="flex items-center justify-between">
+                          <h4 className="font-display font-bold text-base text-[#0B192C]">🛡️ Xavfsizlik va Faoliyatlar Jurnali (Audit Log)</h4>
+                          <span className="text-[11px] font-mono text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
+                            Jonli Nazorat
+                          </span>
+                        </div>
+                        <div className="max-h-64 overflow-y-auto space-y-2 pr-1">
+                          {auditLogs.map((log) => (
+                            <div key={log.id} className="p-3 rounded-xl bg-[#F8FAFC] border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs">
+                              <div>
+                                <span className="font-bold text-[#0B192C]">{log.actor}: </span>
+                                <span className="text-slate-700">{log.action}</span>
+                              </div>
+                              <span className="text-[10px] font-mono text-slate-400 shrink-0">{log.time}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
                     </div>
                   </>
                 )}
@@ -1667,16 +1849,53 @@
                   </div>
 
                   <div className="space-y-2">
-                    <div className="font-bold text-[#0B192C]">Tasdiqlangan Sertifikatlari:</div>
+                    <div className="flex items-center justify-between">
+                      <div className="font-bold text-[#0B192C]">Tasdiqlangan Sertifikatlari:</div>
+                      <button
+                        onClick={() => {
+                          const targetId = selectedStudentForModal.id;
+                          setSelectedStudentForModal(null);
+                          setUploadMode('existing');
+                          setSelectedStudentId(targetId);
+                          setIsUploadModalOpen(true);
+                        }}
+                        className="text-xs font-mono font-bold text-amber-700 underline cursor-pointer"
+                      >
+                        + Yana Sertifikat Qoʻshish
+                      </button>
+                    </div>
                     {(selectedStudentForModal.certificates || []).map((c) => (
-                      <div key={c.id} className="p-3 rounded-xl border border-slate-200 flex justify-between items-center">
+                      <div key={c.id} className="p-3 rounded-xl border border-slate-200 flex justify-between items-center gap-2">
                         <div>
                           <div className="font-bold text-[#0B192C]">{c.title}</div>
                           <div className="text-[11px] font-mono text-slate-500">{c.category} • Kod: {c.verifyCode}</div>
                         </div>
-                        <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-900 font-mono font-bold">
-                          +{c.points}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-900 font-mono font-bold">
+                            +{c.points}
+                          </span>
+                          {currentAdmin && (selectedStudentForModal.certificates || []).length > 1 && (
+                            <button
+                              onClick={() => {
+                                const updatedCerts = selectedStudentForModal.certificates.filter((item) => item.id !== c.id);
+                                setStudents((prev) =>
+                                  prev.map((s) => (s.id === selectedStudentForModal.id ? { ...s, certificates: updatedCerts } : s))
+                                );
+                                setSelectedStudentForModal((prev) => ({
+                                  ...prev,
+                                  certificates: updatedCerts,
+                                  totalPoints: updatedCerts.reduce((sum, item) => sum + Number(item.points || 0), 0)
+                                }));
+                                addAuditLog(`${selectedStudentForModal.name} profilidan "${c.title}" sertifikati o‘chirildi`);
+                                showToast('Sertifikat o‘chirildi.');
+                              }}
+                              className="px-2 py-1 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 font-bold text-[10px] cursor-pointer"
+                              title="Ushbu sertifikatni o'chirish"
+                            >
+                              ✕
+                            </button>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -1685,6 +1904,7 @@
                     <div className="pt-3 border-t border-slate-200 flex justify-end">
                       <button
                         onClick={() => {
+                          addAuditLog(`O‘quvchi ro‘yxatdan o‘chirildi: ${selectedStudentForModal.name} (${selectedStudentForModal.group}-guruh)`);
                           setStudents((prev) => prev.filter((s) => s.id !== selectedStudentForModal.id));
                           setSelectedStudentForModal(null);
                           showToast('O‘quvchi ro‘yxatdan o‘chirildi.');
@@ -1695,6 +1915,41 @@
                       </button>
                     </div>
                   )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* MODAL 4: YANGI O'QUV YILIGA O'TKAZISHNI TASDIQLASH OYNASI */}
+          {isPromoteConfirmOpen && (
+            <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+              <div className="bg-white text-slate-900 rounded-2xl max-w-md w-full shadow-2xl overflow-hidden border border-slate-200">
+                <div className="bg-[#0B192C] text-white px-6 py-4 flex justify-between items-center">
+                  <h3 className="font-display font-bold text-base">Yangi Oʻquv Yiliga Oʻtkazish</h3>
+                  <button onClick={() => setIsPromoteConfirmOpen(false)} className="text-slate-400 hover:text-white cursor-pointer">✕</button>
+                </div>
+                <div className="p-6 space-y-4 text-xs">
+                  <p className="text-slate-700 leading-relaxed">
+                    Diqqat! Ushbu amal bajarilganda:
+                  </p>
+                  <ul className="list-disc pl-5 space-y-1 text-slate-600">
+                    <li>Barcha <strong>2-kurs (201–208)</strong> oʻquvchilari Bitiruvchilar arxiviga oʻtkaziladi;</li>
+                    <li>Barcha <strong>1-kurs (101–109)</strong> oʻquvchilari avtomatik <strong>2-kursga (201–209)</strong> koʻchiriladi.</li>
+                  </ul>
+                  <div className="flex gap-2 pt-2">
+                    <button
+                      onClick={() => setIsPromoteConfirmOpen(false)}
+                      className="btn-touch flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer"
+                    >
+                      Bekor qilish
+                    </button>
+                    <button
+                      onClick={handlePromoteAcademicYear}
+                      className="btn-touch flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-display font-bold cursor-pointer"
+                    >
+                      Tasdiqlash va Oʻtkazish
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
