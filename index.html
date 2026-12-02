@@ -822,6 +822,7 @@
 
         try {
           let replyText = null;
+          let lastErrorMsg = '';
 
           // 1-URINISH: Vercel /api/gemini serveri orqali
           try {
@@ -836,35 +837,50 @@
             const data = await response.json();
             if (response.ok && data?.reply) {
               replyText = data.reply;
-              setAiStatusText('Vercel Server: Jonli Ulangan');
+              setAiStatusText(`Vercel Server (${data.model || 'Gemini'}): Faol`);
+            } else if (data?.error) {
+              lastErrorMsg = data.error;
             }
-          } catch (serverErr) {}
+          } catch (serverErr) {
+            lastErrorMsg = serverErr.message;
+          }
 
-          // 2-URINISH: Agar serverdan javob kelmasa va foydalanuvchi kalit kiritgan bo'lsa, to'g'ridan-to'g'ri Google Gemini API
+          // 2-URINISH: Agar foydalanuvchi saytning o'zida kalit kiritgan bo'lsa (3 xil modelda sinab ko'radi)
           if (!replyText && directApiKey.trim()) {
             const cleanKey = directApiKey.trim();
-            const directRes = await fetch(
-              `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${cleanKey}`,
-              {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  contents: [{ role: 'user', parts: [{ text: fullPrompt }] }]
-                })
-              }
-            );
-            const directData = await directRes.json();
-            replyText = directData?.candidates?.[0]?.content?.parts?.[0]?.text || null;
-            if (replyText) setAiStatusText('Gemini 2.5 Flash: Jonli Ulangan');
+            const models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+            for (const m of models) {
+              try {
+                const directRes = await fetch(
+                  `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${cleanKey}`,
+                  {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      contents: [{ role: 'user', parts: [{ text: fullPrompt }] }]
+                    })
+                  }
+                );
+                const directData = await directRes.json();
+                const txt = directData?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (txt) {
+                  replyText = txt;
+                  setAiStatusText(`${m}: Jonli Ulangan`);
+                  break;
+                } else if (directData?.error?.message) {
+                  lastErrorMsg = directData.error.message;
+                }
+              } catch (e) {}
+            }
           }
 
           if (replyText) {
             setAiMessages((prev) => [...prev, { id: 'ai-' + Date.now(), role: 'assistant', text: replyText, timestamp: nowStr }]);
           } else {
-            throw new Error('Offline fallback');
+            throw new Error(lastErrorMsg || 'Kalit topilmadi');
           }
         } catch (err) {
-          setAiStatusText('Lokal Baza Rejimi (Kalitni tekshiring)');
+          setAiStatusText('Lokal Baza Rejimi');
           const q = prompt.toLowerCase();
           let reply = '';
           if (q.includes('muallif') || q.includes('muxiddinov') || q.includes('kim yaratgan')) {
@@ -875,7 +891,7 @@
           } else if (q.includes('ball') || q.includes('shkala') || q.includes('sertifikat') || q.includes('ielts') || q.includes('sat')) {
             reply = `**Rasmiy Ballar Shkalasi:**\n- Xalqaro Fan Olimpiadasi (IMO, IPhO, IChO): **+100 ball**\n- SAT 1500+ yoki IELTS 8.0–9.0: **+85 ball**\n- Respublika Fan Olimpiadasi (1-3-o‘rin): **+80 ball**\n- SAT 1400–1490 yoki IELTS 7.0–7.5: **+70 ball**\n- UZBMB Milliy Sertifikat A+: **+55 ball**\n- UZBMB Milliy Sertifikat A: **+45 ball**`;
           } else {
-            reply = `**QAL-AI Yo‘riqnoma Tahlili:**\nBuxoro davlat universiteti Qorako‘l akademik litseyida hozirda **${stats.totalCerts} ta** tasdiqlangan sertifikat mavjud. Mutlaq yetakchi: **${rankedStudents[0].name}** (${rankedStudents[0].totalPoints} ball).\n\n*(Eslatma: Jonli Gemini AI javob berishi uchun chap tarafdagi maydonga Gemini API kalitingizni bir marta saqlang yoki Vercel serverini yangilang).*`;
+            reply = `**QAL-AI Yo‘riqnoma Tahlili:**\nBuxoro davlat universiteti Qorako‘l akademik litseyida hozirda **${stats.totalCerts} ta** tasdiqlangan sertifikat mavjud. Mutlaq yetakchi: **${rankedStudents[0].name}** (${rankedStudents[0].totalPoints} ball).\n\n*(Texnik izoh: ${err.message || 'Chap tomondagi Gemini API kalit katakchasiga AIzaSy... kalitingizni kiritib Saqlash tugmasini bosing'}).*`;
           }
           setAiMessages((prev) => [...prev, { id: 'ai-' + Date.now(), role: 'assistant', text: reply, timestamp: nowStr }]);
         } finally {
