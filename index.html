@@ -489,6 +489,8 @@
       const [isPromoteModalOpen, setIsPromoteModalOpen] = useState(false);
       const [nextAcademicYearTarget, setNextAcademicYearTarget] = useState('2026–2027');
       const [promotionGroupMap, setPromotionGroupMap] = useState({});
+      const [isGraduatesModalOpen, setIsGraduatesModalOpen] = useState(false);
+      const [selectedGradYearFilter, setSelectedGradYearFilter] = useState('Barchasi');
 
       // O'quvchi va Sertifikat Qo'shish
       const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -615,12 +617,13 @@
             if (editingCert) setEditingCert(null);
             if (editingGroup) setEditingGroup(null);
             if (isPromoteModalOpen) setIsPromoteModalOpen(false);
+            if (isGraduatesModalOpen) setIsGraduatesModalOpen(false);
             if (isFloatingAiOpen) setIsFloatingAiOpen(false);
           }
         };
         window.addEventListener('keydown', handleGlobalKeyDown);
         return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-      }, [isLoginModalOpen, isAddModalOpen, selectedStudentModal, editingStudent, editingCert, editingGroup, isPromoteModalOpen, isFloatingAiOpen]);
+      }, [isLoginModalOpen, isAddModalOpen, selectedStudentModal, editingStudent, editingCert, editingGroup, isPromoteModalOpen, isGraduatesModalOpen, isFloatingAiOpen]);
 
       // LocalStorage sinxronizatsiyasi
       useEffect(() => { localStorage.setItem('qal_v6_academic_year', JSON.stringify(academicYear)); }, [academicYear]);
@@ -966,16 +969,17 @@
               fullName: newAdminFullName.trim(),
               login: newAdminLoginInput.trim(),
               password: newAdminPasswordInput,
-              role: newAdminRoleInput.trim() || 'Moderator'
+              role: newAdminRoleInput
             })
           });
           const data = await res.json();
           if (res.ok && data.success) {
             if (Array.isArray(data.admins)) setAdminsList(data.admins);
+            appendAuditLog(`Yangi admin qo‘shildi: ${newAdminFullName.trim()} (${newAdminRoleInput})`);
             setNewAdminFullName('');
             setNewAdminLoginInput('');
             setNewAdminPasswordInput('');
-            showToast('Yangi mas’ul admin muvaffaqiyatli qo‘shildi!');
+            showToast(`Yangi mas’ul admin (${newAdminFullName.trim()}) qo‘shildi!`);
           } else {
             showToast(data.error || 'Admin qo‘shishda xatolik.');
           }
@@ -984,15 +988,18 @@
         }
       };
 
-      // O'QUVCHI VA SERTIFIKAT QO'SHISH
-      const handleAddCertificateOrStudent = async (e) => {
-        e.preventDefault();
+      // O'QUVCHI VA SERTIFIKAT QO'SHISH (4-QADAM: Tezkor ketma-ket kiritish rejimi bilan)
+      const saveCertificateOrStudent = async (keepOpenForNext = false) => {
         const rule = CERTIFICATE_RULES.find((r) => r.id === selectedRuleId);
         if (!rule) return;
 
         const cleanName = studentInputName.trim().replace(/\s+/g, ' ');
         if (!cleanName) {
           showToast('O‘quvchi F.I.Sh. kiritilishi shart!');
+          return;
+        }
+        if (!certTitleInput.trim()) {
+          showToast('Fan va sertifikat nomi kiritilishi shart!');
           return;
         }
 
@@ -1048,7 +1055,11 @@
               newTeacher: newTeacherObj
             });
             appendAuditLog(`Yangi o‘quvchi va sertifikat qo‘shildi: ${newStudent.name} (${newStudent.group}-guruh, +${rule.points} ball)`);
-            showToast(`${newStudent.name} (${newStudent.group}-guruh) reyestrga qo‘shildi (+${rule.points} ball)!`);
+            showToast(
+              keepOpenForNext
+                ? `✓ Saqlandi! Endi ${newStudent.name} ning keyingi sertifikatini kiriting.`
+                : `${newStudent.name} (${newStudent.group}-guruh) reyestrga qo‘shildi (+${rule.points} ball)!`
+            );
           } else {
             const publicPayload = {
               isNewStudent: true,
@@ -1091,7 +1102,11 @@
               newTeacher: newTeacherObj
             });
             appendAuditLog(`${target.name} (${target.group}-guruh) profiliga yangi sertifikat qo‘shildi (+${rule.points} ball)`);
-            showToast(`${target.name} hisobiga yangi sertifikat (+${rule.points} ball) qo‘shildi!`);
+            showToast(
+              keepOpenForNext
+                ? `✓ +${rule.points} ball qo‘shildi! ${target.name} ning navbatdagi sertifikatini kiriting.`
+                : `${target.name} hisobiga yangi sertifikat (+${rule.points} ball) qo‘shildi!`
+            );
           } else {
             const publicPayload = {
               isNewStudent: false,
@@ -1116,11 +1131,22 @@
           }
         }
 
-        setStudentInputName('');
-        setCertTitleInput('');
-        setVerifyCodeInput('');
-        setCertTeacherName('');
-        setIsAddModalOpen(false);
+        if (keepOpenForNext) {
+          // O'quvchi F.I.Sh. va guruhi saqlanib qoladi, faqat sertifikat maydonlari tozalanadi
+          setCertTitleInput('');
+          setVerifyCodeInput('');
+        } else {
+          setStudentInputName('');
+          setCertTitleInput('');
+          setVerifyCodeInput('');
+          setCertTeacherName('');
+          setIsAddModalOpen(false);
+        }
+      };
+
+      const handleAddCertificateOrStudent = async (e) => {
+        e.preventDefault();
+        await saveCertificateOrStudent(false);
       };
 
       const handleApprovePending = async (req) => {
@@ -1990,13 +2016,24 @@
                         ✕ Filtrni tozalash (Barchasini ko‘rsatish)
                       </button>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => setIsAddModalOpen(true)}
-                      className="btn-apple px-4 py-1.5 bg-[#0B192C] text-amber-400 text-xs font-display font-bold cursor-pointer"
-                    >
-                      + Yangi O‘quvchi Qo‘shish
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {graduatesArchive.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setIsGraduatesModalOpen(true)}
+                          className="btn-apple px-3.5 py-1.5 bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-display font-bold cursor-pointer"
+                        >
+                          🎓 Bitiruvchilar Arxivi ({graduatesArchive.length})
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setIsAddModalOpen(true)}
+                        className="btn-apple px-4 py-1.5 bg-[#0B192C] text-amber-400 text-xs font-display font-bold cursor-pointer"
+                      >
+                        + Yangi O‘quvchi Qo‘shish
+                      </button>
+                    </div>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
                     <div className="lg:col-span-4 relative">
@@ -2694,6 +2731,12 @@
                           🔄 Kursdan-Kursga O‘tkazish Konstruktori (1-kurs → 2-kurs)
                         </button>
                         <button
+                          onClick={() => setIsGraduatesModalOpen(true)}
+                          className="btn-apple px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40 font-display font-bold text-xs rounded-full cursor-pointer"
+                        >
+                          🎓 Bitiruvchilar Arxivi ({graduatesArchive.length})
+                        </button>
+                        <button
                           onClick={handleExportCsv}
                           className="btn-apple px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-display font-bold text-xs rounded-full cursor-pointer"
                         >
@@ -3252,12 +3295,24 @@
                     />
                   </div>
 
-                  <button
-                    type="submit"
-                    className="btn-apple w-full py-3.5 bg-[#0B192C] hover:bg-slate-800 text-amber-400 rounded-full font-display font-bold uppercase tracking-wider cursor-pointer"
-                  >
-                    {currentAdmin ? 'Reyestrga Darhol Saqlash' : 'Moderatsiyaga Yuborish'}
-                  </button>
+                  <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                    <button
+                      type="submit"
+                      className="btn-apple flex-1 py-3.5 bg-[#0B192C] hover:bg-slate-800 text-amber-400 rounded-full font-display font-bold uppercase tracking-wider cursor-pointer"
+                    >
+                      {currentAdmin ? '✓ Reyestrga Saqlash' : 'Moderatsiyaga Yuborish'}
+                    </button>
+                    {currentAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => saveCertificateOrStudent(true)}
+                        className="btn-apple px-5 py-3.5 bg-emerald-700 hover:bg-emerald-600 text-white rounded-full font-display font-bold text-xs uppercase tracking-wider cursor-pointer"
+                        title="O'quvchi ismini saqlab qolgan holda navbatdagi sertifikatni tezkor kiritish"
+                      >
+                        ⚡ Saqlash va Yana Qo‘shish
+                      </button>
+                    )}
+                  </div>
                 </form>
               </div>
             </div>
@@ -3625,6 +3680,99 @@
                     </button>
                   </div>
                 </form>
+              </div>
+            </div>
+          )}
+
+          {/* MODAL 8: BITIRUVCHILAR ARXIVI (FAXRIY BITIRUVCHILAR REYESTRI) */}
+          {isGraduatesModalOpen && (
+            <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4 overflow-y-auto">
+              <div className="glass-modal rounded-3xl max-w-3xl w-full overflow-hidden my-8">
+                <div className="bg-[#0B192C] text-white px-6 py-4 flex items-center justify-between">
+                  <div>
+                    <span className="text-[10px] font-mono text-amber-400 uppercase block">
+                      BUXORO DAVLAT UNIVERSITETI QORAKO‘L AKADEMIK LITSEYI
+                    </span>
+                    <span className="font-display font-bold text-base">
+                      🎓 Faxriy Bitiruvchilar Arxivi ({graduatesArchive.length} nafar)
+                    </span>
+                  </div>
+                  <button onClick={() => setIsGraduatesModalOpen(false)} className="text-slate-400 hover:text-white cursor-pointer">✕</button>
+                </div>
+
+                <div className="p-6 space-y-4 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+                    <span className="text-slate-600">
+                      O‘quv yillari yakunida 2-kursni tamomlagan o‘quvchilarning sertifikatlari va ballari arxivi.
+                    </span>
+                    <select
+                      value={selectedGradYearFilter}
+                      onChange={(e) => setSelectedGradYearFilter(e.target.value)}
+                      className="input-apple px-3 py-1.5 text-xs font-mono"
+                    >
+                      <option value="Barchasi">Barcha o‘quv yillari</option>
+                      {[...new Set(graduatesArchive.map((g) => g.graduatedYear).filter(Boolean))].map((yr) => (
+                        <option key={yr} value={yr}>{yr}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {graduatesArchive.length === 0 ? (
+                    <div className="p-10 text-center space-y-2">
+                      <div className="text-2xl">🎓</div>
+                      <div className="font-display font-bold text-sm text-[#0B192C]">
+                        Hozircha bitiruvchilar arxivi bo‘sh
+                      </div>
+                      <p className="text-slate-500 max-w-md mx-auto">
+                        Admin paneldagi <strong>"🔄 Kursdan-Kursga O‘tkazish Konstruktori"</strong> orqali yangi o‘quv yiliga o‘tilganda, joriy 2-kurs o‘quvchilari avtomatik shu arxivga saqlanadi.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="max-h-96 overflow-y-auto space-y-2.5 pr-1">
+                      {graduatesArchive
+                        .filter((g) => selectedGradYearFilter === 'Barchasi' || g.graduatedYear === selectedGradYearFilter)
+                        .map((grad, i) => {
+                          const pts = (grad.certificates || []).reduce((s, c) => s + Number(c.points || 0), 0);
+                          return (
+                            <div key={grad.id || i} className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                              <div className="space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="px-2.5 py-0.5 rounded-full bg-[#0B192C] text-amber-400 font-mono text-[10px] font-bold">
+                                    {grad.graduatedYear || 'Bitiruvchi'}
+                                  </span>
+                                  <span className="font-mono text-[11px] text-slate-500">
+                                    Sobiq {grad.group}-guruh ({grad.department})
+                                  </span>
+                                </div>
+                                <div className="font-display font-extrabold text-sm text-[#0B192C]">{grad.name}</div>
+                                <div className="flex flex-wrap gap-1 pt-0.5">
+                                  {(grad.certificates || []).map((c) => (
+                                    <span key={c.id} className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[11px]">
+                                      {c.title} (+{c.points})
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+                              <div className="text-right font-mono shrink-0">
+                                <div className="text-lg font-black text-amber-700">{pts} ball</div>
+                                <div className="text-[10px] text-slate-500">{(grad.certificates || []).length} ta sertifikat</div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                    </div>
+                  )}
+
+                  <div className="pt-2 border-t border-slate-200 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => setIsGraduatesModalOpen(false)}
+                      className="btn-apple px-5 py-2 bg-[#0B192C] text-amber-400 rounded-full font-display font-bold text-xs cursor-pointer"
+                    >
+                      Yopish
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           )}
