@@ -31,7 +31,7 @@
     };
   </script>
 
-  <!-- Three.js (r134) & Vanta.js NET (Faqat Hero Seksiyasi uchun 60 FPS) -->
+  <!-- Three.js (r134) & Vanta.js NET (Faqat Hero Seksiyasi uchun Ultra-Smooth 60 FPS) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/vanta@latest/dist/vanta.net.min.js"></script>
 
@@ -41,12 +41,16 @@
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
 
   <style>
+    html {
+      scroll-behavior: smooth;
+    }
     body {
       font-family: 'Inter', sans-serif;
-      background: linear-gradient(180deg, #F1F5F9 0%, #E2E8F0 50%, #F8FAFC 100%);
-      background-attachment: fixed;
+      /* Fixed attachment olib tashlandi — skroll paytida GPU qayta-qayta bo'yamasligi (0% lag) uchun */
+      background: linear-gradient(180deg, #F1F5F9 0%, #E6EDF5 45%, #F8FAFC 100%);
       color: #0B192C;
       overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
     }
     h1, h2, h3, h4, .font-display {
       font-family: 'Plus Jakarta Sans', sans-serif;
@@ -55,60 +59,78 @@
       font-family: 'JetBrains Mono', monospace;
     }
 
-    /* APPLE VISIONOS / MACOS FROSTED GLASS (MUZLAGAN SHISHA) TIZIMI */
+    /* 1. HERO SHISHA KARTALARI (Faqat Vanta 3D NET ustida haqiqiy blur ishlatiladi) */
+    .glass-hero {
+      background: rgba(255, 255, 255, 0.68);
+      backdrop-filter: blur(10px) saturate(145%);
+      -webkit-backdrop-filter: blur(10px) saturate(145%);
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      box-shadow: 0 12px 30px -10px rgba(11, 25, 44, 0.12), inset 0 1px 0 0 rgba(255, 255, 255, 0.95);
+      transform: translate3d(0, 0, 0);
+    }
+
+    /* 2. ASOSIY BO'LIMLAR UCHUN ULTRA-TEZKOR APPLE FROSTED SURFACE (Skrollda 0% GPU blur yuklamasi) */
     .glass-apple {
-      background: rgba(255, 255, 255, 0.58);
-      backdrop-filter: blur(24px) saturate(190%);
-      -webkit-backdrop-filter: blur(24px) saturate(190%);
-      border: 1px solid rgba(255, 255, 255, 0.72);
-      box-shadow: 0 14px 38px -10px rgba(11, 25, 44, 0.16), inset 0 1px 0 0 rgba(255, 255, 255, 0.9);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.78) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      box-shadow: 0 10px 28px -10px rgba(11, 25, 44, 0.10), inset 0 1px 0 0 rgba(255, 255, 255, 0.95);
+      transform: translate3d(0, 0, 0);
     }
 
     .glass-header {
-      background: rgba(255, 255, 255, 0.72);
-      backdrop-filter: blur(24px) saturate(190%);
-      -webkit-backdrop-filter: blur(24px) saturate(190%);
-      border-bottom: 1px solid rgba(255, 255, 255, 0.78);
-      box-shadow: 0 10px 30px -10px rgba(11, 25, 44, 0.12), inset 0 1px 0 0 rgba(255, 255, 255, 0.9);
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(12px) saturate(150%);
+      -webkit-backdrop-filter: blur(12px) saturate(150%);
+      border-bottom: 1px solid rgba(226, 232, 240, 0.85);
+      box-shadow: 0 8px 24px -10px rgba(11, 25, 44, 0.08);
     }
 
-    /* Modallar va Suzuvchi QAL-AI oynasi uchun zichroq muzlagan shisha */
+    /* Modallar va Suzuvchi QAL-AI oynasi uchun */
     .glass-modal {
-      background: rgba(255, 255, 255, 0.92);
-      backdrop-filter: blur(32px) saturate(190%);
-      -webkit-backdrop-filter: blur(32px) saturate(190%);
-      border: 1px solid rgba(255, 255, 255, 0.88);
-      box-shadow: 0 25px 50px -12px rgba(11, 25, 44, 0.28), inset 0 1px 0 0 rgba(255, 255, 255, 0.95);
+      background: rgba(255, 255, 255, 0.97);
+      border: 1px solid rgba(226, 232, 240, 0.95);
+      box-shadow: 0 25px 50px -12px rgba(11, 25, 44, 0.25);
+    }
+
+    @media (max-width: 768px) {
+      .glass-hero {
+        background: rgba(255, 255, 255, 0.86);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+      }
+      .glass-header {
+        background: rgba(255, 255, 255, 0.95);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+      }
     }
 
     /* Apple Spring Physics Tugmalar */
     .btn-apple {
       border-radius: 9999px;
-      transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease, background-color 0.18s ease;
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
     }
     .btn-apple:hover {
-      box-shadow: 0 10px 22px -6px rgba(11, 25, 44, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      box-shadow: 0 8px 18px -6px rgba(11, 25, 44, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.35);
     }
     .btn-apple:active {
       transform: scale(0.96);
     }
 
-    /* Apple Frosted Input & Select */
+    /* Apple Frosted Input & Select (Ortiqcha blur olib tashlandi — 0% input lag) */
     .input-apple {
       border-radius: 1rem;
-      background: rgba(255, 255, 255, 0.75);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border: 1px solid rgba(255, 255, 255, 0.85);
-      box-shadow: inset 0 1px 2px rgba(11, 25, 44, 0.06);
-      transition: all 0.2s ease;
+      background: #F8FAFC;
+      border: 1px solid #CBD5E1;
+      box-shadow: inset 0 1px 2px rgba(11, 25, 44, 0.04);
+      transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
     }
     .input-apple:focus {
-      background: rgba(255, 255, 255, 0.95);
+      background: #FFFFFF;
       outline: none;
-      border-color: rgba(11, 25, 44, 0.45);
-      box-shadow: 0 0 0 3px rgba(11, 25, 44, 0.12);
+      border-color: #0B192C;
+      box-shadow: 0 0 0 3px rgba(11, 25, 44, 0.10);
     }
 
     @media print {
@@ -460,7 +482,7 @@
       const [toast, setToast] = useState(null);
       const [dbSyncMode, setDbSyncMode] = useState('checking');
 
-      // Hero Vanta.js NET 3D Ref (Faqat Hero Seksiyasida, Shaffof Fon + IntersectionObserver 60 FPS)
+      // Hero Vanta.js NET 3D Ref (Asl holati + Pastga skroll qilganda o'chib, tepaga chiqqanda yonadigan tizim)
       const heroRef = useRef(null);
       const vantaEffectRef = useRef(null);
 
@@ -481,32 +503,39 @@
             scaleMobile: 1.0,
             color: 0x0B192C,
             backgroundAlpha: 0.0,
-            points: isMobile ? 6.0 : 10.0,
+            points: isMobile ? 7.0 : 10.0,
             maxDistance: isMobile ? 17.0 : 21.0,
             spacing: isMobile ? 20.0 : 17.0,
             showDots: true
           });
 
-          // 60 FPS kafolati: Retina/4K ekranlarda ortiqcha GPU yuklamasini oldini olish
-          if (vantaEffectRef.current && vantaEffectRef.current.renderer) {
-            vantaEffectRef.current.renderer.setPixelRatio(1);
+          const eff = vantaEffectRef.current;
+          if (eff && eff.renderer) {
+            eff.renderer.setPixelRatio(1);
           }
         } catch (err) {}
 
-        // Hero ekrandan chiqqanda Vanta.js animatsiyasini pauza qilish
+        // Pastga tortganda Vanta.js to'liq o'chadi (0% yuklama), tepaga qaytganda yana darhol ishlaydi
         let observer = null;
         if ('IntersectionObserver' in window && heroRef.current) {
           observer = new IntersectionObserver(
             (entries) => {
               entries.forEach((entry) => {
                 const eff = vantaEffectRef.current;
-                if (!eff || !eff.renderer) return;
-                if (entry.isIntersecting) {
-                  if (typeof eff.onResize === 'function') eff.onResize();
+                if (!eff) return;
+                if (!entry.isIntersecting) {
+                  if (eff.req) {
+                    cancelAnimationFrame(eff.req);
+                    eff.req = null;
+                  }
+                } else {
+                  if (!eff.req && typeof eff.animationLoop === 'function') {
+                    eff.animationLoop();
+                  }
                 }
               });
             },
-            { threshold: 0.05 }
+            { threshold: 0.01 }
           );
           observer.observe(heroRef.current);
         }
@@ -1287,7 +1316,7 @@
 
       const handleBackupJson = () => {
         const backupPayload = {
-          version: '8.1',
+          version: '8.2',
           exportedAt: new Date().toISOString(),
           groups,
           students,
@@ -1436,7 +1465,7 @@
         <div className="min-h-screen flex flex-col relative">
           {/* Bildirishnoma (Toast) */}
           {toast && (
-            <div role="status" aria-live="polite" className="fixed bottom-6 right-6 z-50 bg-[#0B192C]/95 backdrop-blur-xl text-white border-l-4 border-amber-400 px-5 py-3.5 rounded-2xl shadow-2xl flex items-center gap-3 max-w-md no-print">
+            <div role="status" aria-live="polite" className="fixed bottom-6 right-6 z-50 bg-[#0B192C]/95 text-white border-l-4 border-amber-400 px-5 py-3.5 rounded-2xl shadow-2xl flex items-center gap-3 max-w-md no-print">
               <span className="w-6 h-6 rounded-full bg-amber-400 text-[#0B192C] font-bold flex items-center justify-center text-xs">✓</span>
               <span className="text-xs font-medium leading-relaxed">{toast}</span>
             </div>
@@ -1531,7 +1560,7 @@
               </div>
 
               {/* 6 TA ASOSIY BO'LIM TABLARI */}
-              <nav aria-label="Asosiy bo'limlar" className="flex items-center gap-1.5 mt-3.5 pt-2.5 border-t border-white/60 overflow-x-auto text-xs font-display font-bold">
+              <nav aria-label="Asosiy bo'limlar" className="flex items-center gap-1.5 mt-3.5 pt-2.5 border-t border-slate-200/70 overflow-x-auto text-xs font-display font-bold">
                 {[
                   { id: 'leaderboard', label: '01. O‘quvchilar Reytingi' },
                   { id: 'groups', label: '02. Guruhlar (101–208)' },
@@ -1546,7 +1575,7 @@
                     className={`btn-apple px-4 py-2 rounded-full whitespace-nowrap cursor-pointer ${
                       activeTab === tab.id
                         ? 'bg-[#0B192C] text-amber-400 shadow-md'
-                        : 'text-slate-700 hover:bg-white/75 hover:text-[#0B192C]'
+                        : 'text-slate-700 hover:bg-white hover:text-[#0B192C]'
                     }`}
                   >
                     {tab.label}
@@ -1556,11 +1585,11 @@
             </div>
           </header>
 
-          {/* 3. HERO BANNER — VANTA.JS 3D NET (SHAFFOF FON + APPLE FROSTED GLASS, VIDEODAGIDEK 1:1) */}
+          {/* 3. HERO BANNER — VANTA.JS 3D NET (ULTRA-SMOOTH 60 FPS) */}
           <section ref={heroRef} className="relative overflow-hidden border-b border-white/70 no-print">
             <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-                <div className="lg:col-span-7 space-y-3 glass-apple p-6 sm:p-7 rounded-3xl">
+                <div className="lg:col-span-7 space-y-3 glass-hero p-6 sm:p-7 rounded-3xl">
                   <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#0B192C] text-amber-400 text-[11px] font-mono font-semibold shadow-sm">
                     <span>2025–2026 O‘QUV YILI</span>
                     <span>•</span>
@@ -1581,7 +1610,7 @@
                     </button>
                     <button
                       onClick={() => setActiveTab('groups')}
-                      className="btn-apple px-5 py-2.5 bg-white/80 hover:bg-white text-[#0B192C] border border-white font-display font-semibold text-xs rounded-full cursor-pointer"
+                      className="btn-apple px-5 py-2.5 bg-white/90 hover:bg-white text-[#0B192C] border border-white font-display font-semibold text-xs rounded-full cursor-pointer"
                     >
                       Guruhlarni Ko‘rish (101–208)
                     </button>
@@ -1589,7 +1618,7 @@
                 </div>
 
                 {/* Sertifikat Tekshiruvi */}
-                <div className="lg:col-span-5 glass-apple rounded-3xl p-6">
+                <div className="lg:col-span-5 glass-hero rounded-3xl p-6">
                   <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-200/80">
                     <span className="text-xs font-display font-bold uppercase tracking-wider text-[#0B192C]">
                       Sertifikat Kodini Tekshirish
@@ -1614,7 +1643,7 @@
                     </button>
                   </form>
                   {verifyResult && (
-                    <div className="mt-3 p-3.5 rounded-2xl bg-white/85 border border-white text-xs">
+                    <div className="mt-3 p-3.5 rounded-2xl bg-white/90 border border-white text-xs">
                       {verifyResult.found ? (
                         <div className="space-y-1">
                           <div className="flex justify-between text-emerald-700 font-mono font-bold">
@@ -1638,22 +1667,22 @@
 
               {/* 4 ta Ko'rsatkich Kartasi */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mt-7">
-                <div className="glass-apple rounded-2xl p-4">
+                <div className="glass-hero rounded-2xl p-4 stagger-card" style={{ animationDelay: '40ms' }}>
                   <div className="text-[11px] font-mono text-slate-600 uppercase font-bold">FAOL O‘QUVCHILAR</div>
                   <div className="text-2xl sm:text-3xl font-display font-extrabold text-[#0B192C] mt-1">{rankedStudents.length}</div>
                   <div className="text-xs text-emerald-700 font-semibold mt-0.5">Haqiqiy reyestr bazasi</div>
                 </div>
-                <div className="glass-apple rounded-2xl p-4">
+                <div className="glass-hero rounded-2xl p-4 stagger-card" style={{ animationDelay: '90ms' }}>
                   <div className="text-[11px] font-mono text-slate-600 uppercase font-bold">SERTIFIKATLAR</div>
                   <div className="text-2xl sm:text-3xl font-display font-extrabold text-amber-600 mt-1">{totalCertificatesCount}</div>
                   <div className="text-xs text-slate-600 mt-0.5">Tasdiqlangan hujjatlar</div>
                 </div>
-                <div className="glass-apple rounded-2xl p-4">
+                <div className="glass-hero rounded-2xl p-4 stagger-card" style={{ animationDelay: '140ms' }}>
                   <div className="text-[11px] font-mono text-slate-600 uppercase font-bold">RASMIY GURUHLAR</div>
                   <div className="text-2xl sm:text-3xl font-display font-extrabold text-[#0B192C] mt-1">{groups.length} ta</div>
                   <div className="text-xs text-slate-600 mt-0.5">101–109 va 201–208</div>
                 </div>
-                <div className="glass-apple rounded-2xl p-4">
+                <div className="glass-hero rounded-2xl p-4 stagger-card" style={{ animationDelay: '190ms' }}>
                   <div className="text-[11px] font-mono text-slate-600 uppercase font-bold">UMUMIY BALLAR</div>
                   <div className="text-2xl sm:text-3xl font-display font-extrabold text-emerald-700 mt-1">{totalPointsSum}</div>
                   <div className="text-xs text-slate-600 mt-0.5">Litsey jami ko‘rsatkichi</div>
@@ -1662,14 +1691,14 @@
             </div>
           </section>
 
-          {/* 4. ASOSIY KONTENT (BINO RASMISIZ TOZA APPLE FROSTED GLASS) */}
+          {/* 4. ASOSIY KONTENT (PASTGA TORTGANDA SILLIQ SUZIB CHIQUVCHI BO'LIMLAR) */}
           <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 no-print">
 
             {/* TAB 1: O'QUVCHILAR REYTINGI */}
             {activeTab === 'leaderboard' && (
               <div className="space-y-6">
-                {/* Filtrlar paneli */}
-                <div className="glass-apple rounded-3xl p-5">
+                {/* 1-Blok: Filtrlar paneli */}
+                <div className="glass-apple rounded-3xl p-5 scroll-reveal">
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <span className="text-xs font-display font-bold text-[#0B192C] uppercase tracking-wider">
                       Qidiruv va Guruhlar Filtri
@@ -1744,9 +1773,9 @@
                   </div>
                 </div>
 
-                {/* Moderatsiyada kutayotgan arizalar haqida eslatma */}
+                {/* 2-Blok: Moderatsiyada kutayotgan arizalar haqida eslatma */}
                 {rankedStudents.length === 0 && pendingRequests.length > 0 && (
-                  <div className="glass-apple rounded-3xl p-5 border-2 border-amber-400 flex flex-col sm:flex-row items-center justify-between gap-4">
+                  <div className="glass-apple rounded-3xl p-5 border-2 border-amber-400 flex flex-col sm:flex-row items-center justify-between gap-4 scroll-reveal">
                     <div>
                       <span className="text-xs font-mono font-bold text-amber-700 uppercase">MODERATSIYA ESLATMASI</span>
                       <h4 className="font-display font-extrabold text-base text-[#0B192C]">
@@ -1765,9 +1794,9 @@
                   </div>
                 )}
 
-                {/* TOP-3 FAXRIY SHOHSUPA (PODIUM) */}
+                {/* 3-Blok: TOP-3 FAXRIY SHOHSUPA (PODIUM) */}
                 {topThreeStudents.length > 0 && (
-                  <div className="space-y-3">
+                  <div className="space-y-3 scroll-reveal">
                     <div className="flex items-center justify-between px-1">
                       <div>
                         <span className="text-[11px] font-mono uppercase tracking-widest text-amber-700 font-bold block">
@@ -1791,7 +1820,7 @@
                             label: '🥇 1-O‘RIN • OLTIN SHOHSUPA'
                           },
                           {
-                            ring: 'border border-white/80',
+                            ring: 'border border-slate-200',
                             badge: 'bg-slate-800 text-slate-100',
                             label: '🥈 2-O‘RIN • KUMUSH SHOHSUPA'
                           },
@@ -1806,7 +1835,8 @@
                           <div
                             key={st.id}
                             onClick={() => setSelectedStudentModal(st)}
-                            className={`glass-apple rounded-3xl p-5 cursor-pointer transition-all duration-200 hover:-translate-y-1 flex flex-col justify-between ${medalStyles.ring}`}
+                            style={{ animationDelay: `${idx * 70}ms` }}
+                            className={`glass-apple stagger-card rounded-3xl p-5 cursor-pointer transition-transform duration-200 hover:-translate-y-1 flex flex-col justify-between ${medalStyles.ring}`}
                           >
                             <div>
                               <div className="flex items-center justify-between gap-2 mb-3">
@@ -1835,7 +1865,7 @@
                                 {(st.certificates || []).slice(0, 3).map((c) => (
                                   <span
                                     key={c.id}
-                                    className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-white/75 text-slate-800 border border-white"
+                                    className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-slate-100 text-slate-800 border border-slate-200"
                                   >
                                     {c.title} <strong className="text-emerald-700">(+{c.points})</strong>
                                   </span>
@@ -1853,8 +1883,8 @@
                   </div>
                 )}
 
-                {/* Reyting jadvali */}
-                <div className="glass-apple rounded-3xl overflow-hidden">
+                {/* 4-Blok: Reyting jadvali */}
+                <div className="glass-apple rounded-3xl overflow-hidden scroll-reveal">
                   <div className="px-6 py-4 bg-[#0B192C] text-white flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <span className="text-[10px] font-mono text-amber-400 uppercase tracking-widest block">
@@ -1874,7 +1904,7 @@
 
                   {filteredStudents.length === 0 ? (
                     <div className="p-12 text-center space-y-4">
-                      <div className="w-16 h-16 rounded-2xl bg-white/80 border border-white mx-auto flex items-center justify-center text-2xl shadow-sm">
+                      <div className="w-16 h-16 rounded-2xl bg-slate-100 border border-slate-200 mx-auto flex items-center justify-center text-2xl shadow-sm">
                         🎓
                       </div>
                       <div className="max-w-md mx-auto space-y-1.5">
@@ -1900,7 +1930,7 @@
                     <div className="overflow-x-auto">
                       <table className="w-full text-left border-collapse">
                         <thead>
-                          <tr className="bg-white/65 text-slate-700 border-b border-white/80 text-[11px] font-mono uppercase">
+                          <tr className="bg-slate-100/90 text-slate-700 border-b border-slate-200 text-[11px] font-mono uppercase">
                             <th className="py-3.5 px-4">O‘rin</th>
                             <th className="py-3.5 px-4">O‘quvchi F.I.Sh.</th>
                             <th className="py-3.5 px-4">Guruh va Bo‘lim</th>
@@ -1909,12 +1939,12 @@
                             <th className="py-3.5 px-4 text-right">Amal</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-white/60 text-sm">
+                        <tbody className="divide-y divide-slate-200/70 text-sm">
                           {filteredStudents.map((st) => (
                             <tr
                               key={st.id}
                               onClick={() => setSelectedStudentModal(st)}
-                              className="bg-white/45 hover:bg-white/78 transition-all duration-200 cursor-pointer"
+                              className="bg-white/60 hover:bg-amber-50/60 transition-colors duration-150 cursor-pointer"
                             >
                               <td className="py-4 px-4 font-mono font-bold">
                                 <span className={`inline-flex items-center justify-center w-8 h-8 rounded-full text-xs ${
@@ -1922,7 +1952,7 @@
                                     ? 'bg-amber-400 text-slate-950 font-black shadow-sm'
                                     : st.rank <= 3
                                     ? 'bg-[#0B192C] text-amber-400'
-                                    : 'bg-white/80 text-slate-700 border border-slate-300'
+                                    : 'bg-slate-100 text-slate-700 border border-slate-300'
                                 }`}>
                                   #{st.rank}
                                 </span>
@@ -1944,8 +1974,8 @@
                                       key={c.id}
                                       className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full border ${
                                         c.code === 'M1'
-                                          ? 'bg-emerald-50/90 text-emerald-900 border-emerald-300'
-                                          : 'bg-white/80 text-slate-800 border-slate-300'
+                                          ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
+                                          : 'bg-slate-100 text-slate-800 border-slate-300'
                                       }`}
                                     >
                                       {c.title} (+{c.points})
@@ -1970,7 +2000,7 @@
                                       <button
                                         type="button"
                                         onClick={(e) => { e.stopPropagation(); openEditStudentModal(st); }}
-                                        className="btn-apple px-2.5 py-1.5 bg-white/80 hover:bg-amber-100 text-slate-700 border border-slate-300 rounded-full text-xs font-bold cursor-pointer"
+                                        className="btn-apple px-2.5 py-1.5 bg-white hover:bg-amber-100 text-slate-700 border border-slate-300 rounded-full text-xs font-bold cursor-pointer"
                                       >
                                         ✎
                                       </button>
@@ -1999,8 +2029,8 @@
             {activeTab === 'groups' && (
               <div className="space-y-6">
                 {/* 5 ta Bo'lim Analitikasi */}
-                <div className="glass-apple rounded-3xl p-6">
-                  <div className="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-white/70">
+                <div className="glass-apple rounded-3xl p-6 scroll-reveal">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-200/80">
                     <div>
                       <span className="text-[11px] font-mono text-amber-700 uppercase font-bold block">
                         5 TA YO‘NALISH BO‘LIMLARI MONITORINGI
@@ -2012,11 +2042,12 @@
                     <span className="text-xs font-mono text-slate-600">101–109 (1-kurs) • 201–208 (2-kurs)</span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-                    {departmentAnalytics.map((d) => (
+                    {departmentAnalytics.map((d, idx) => (
                       <div
                         key={d.department}
                         onClick={() => { setSelectedDepartment(d.department); setActiveTab('leaderboard'); }}
-                        className="p-4 rounded-2xl border border-white/80 bg-white/45 hover:bg-white/78 hover:border-amber-500 transition-all duration-200 cursor-pointer"
+                        style={{ animationDelay: `${idx * 45}ms` }}
+                        className="stagger-card p-4 rounded-2xl border border-slate-200/90 bg-white/75 hover:bg-white hover:border-amber-500 transition-all duration-200 cursor-pointer"
                       >
                         <div className="text-xs font-display font-bold text-[#0B192C]">{d.department}</div>
                         <div className="text-2xl font-mono font-black text-amber-600 mt-1.5">{d.totalPoints} ball</div>
@@ -2030,8 +2061,8 @@
                 </div>
 
                 {/* Guruhlar Ro'yxati */}
-                <div className="glass-apple rounded-3xl p-6">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-6 border-b border-white/70">
+                <div className="glass-apple rounded-3xl p-6 scroll-reveal">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-6 border-b border-slate-200/80">
                     <div>
                       <span className="text-xs font-mono text-amber-700 uppercase font-bold">RASMIY GURUHLAR REYESTRI</span>
                       <h3 className="text-xl font-display font-extrabold text-[#0B192C]">
@@ -2039,9 +2070,9 @@
                       </h3>
                     </div>
                     <div className="flex flex-wrap gap-2 text-xs font-mono">
-                      <span className="px-3 py-1 rounded-full bg-white/75 border border-white">Texnika: 101–104, 201–204</span>
-                      <span className="px-3 py-1 rounded-full bg-white/75 border border-white">Moliya: 105–106, 205</span>
-                      <span className="px-3 py-1 rounded-full bg-white/75 border border-white">Tibbiyot: 107, 206</span>
+                      <span className="px-3 py-1 rounded-full bg-slate-100 border border-slate-200">Texnika: 101–104, 201–204</span>
+                      <span className="px-3 py-1 rounded-full bg-slate-100 border border-slate-200">Moliya: 105–106, 205</span>
+                      <span className="px-3 py-1 rounded-full bg-slate-100 border border-slate-200">Tibbiyot: 107, 206</span>
                     </div>
                   </div>
 
@@ -2055,7 +2086,8 @@
                           setSelectedGroup(g.code);
                           setActiveTab('leaderboard');
                         }}
-                        className="p-5 rounded-3xl border border-white/80 bg-white/45 hover:bg-white/78 hover:border-[#0B192C] hover:shadow-lg transition-all duration-200 cursor-pointer flex flex-col justify-between"
+                        style={{ animationDelay: `${Math.min(idx * 30, 300)}ms` }}
+                        className="stagger-card p-5 rounded-3xl border border-slate-200/90 bg-white/75 hover:bg-white hover:border-[#0B192C] hover:shadow-md transition-all duration-200 cursor-pointer flex flex-col justify-between"
                       >
                         <div>
                           <div className="flex items-center justify-between gap-2 mb-2">
@@ -2068,15 +2100,15 @@
                         </div>
 
                         <div className="mt-4 pt-3 border-t border-slate-200/70 grid grid-cols-3 gap-2 text-center font-mono">
-                          <div className="p-2 rounded-xl bg-white/80 border border-white">
+                          <div className="p-2 rounded-xl bg-slate-50 border border-slate-200/80">
                             <span className="text-[10px] text-slate-500 block">O‘QUVCHI</span>
                             <strong className="text-xs text-[#0B192C]">{g.studentsCount} ta</strong>
                           </div>
-                          <div className="p-2 rounded-xl bg-white/80 border border-white">
+                          <div className="p-2 rounded-xl bg-slate-50 border border-slate-200/80">
                             <span className="text-[10px] text-slate-500 block">SERTIFIKAT</span>
                             <strong className="text-xs text-[#0B192C]">{g.certsCount} ta</strong>
                           </div>
-                          <div className="p-2 rounded-xl bg-amber-50/90 border border-amber-200">
+                          <div className="p-2 rounded-xl bg-amber-50 border border-amber-200">
                             <span className="text-[10px] text-amber-800 block">JAMI BALL</span>
                             <strong className="text-xs text-amber-700">{g.totalPoints}</strong>
                           </div>
@@ -2091,8 +2123,8 @@
             {/* TAB 3: USTOZLAR REYTINGI */}
             {activeTab === 'teachers' && (
               <div className="space-y-6">
-                <div className="glass-apple rounded-3xl p-6">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 mb-6 border-b border-white/70">
+                <div className="glass-apple rounded-3xl p-6 scroll-reveal">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 mb-6 border-b border-slate-200/80">
                     <div>
                       <span className="text-xs font-mono text-amber-700 uppercase font-bold">USTOZLAR MONITORINGI</span>
                       <h3 className="text-xl font-display font-extrabold text-[#0B192C]">
@@ -2102,7 +2134,7 @@
                   </div>
 
                   {currentAdmin && (
-                    <form onSubmit={handleAddTeacher} className="mb-6 p-4 rounded-2xl bg-white/55 border border-white grid grid-cols-1 sm:grid-cols-4 gap-3">
+                    <form onSubmit={handleAddTeacher} className="mb-6 p-4 rounded-2xl bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-4 gap-3">
                       <input
                         type="text"
                         value={newTeacherName}
@@ -2143,7 +2175,11 @@
                   ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       {teacherRankings.map((t, idx) => (
-                        <div key={t.id || t.name} className="p-5 rounded-3xl border border-white/80 bg-white/45 hover:bg-white/78 transition-all duration-200 flex items-center justify-between gap-4">
+                        <div
+                          key={t.id || t.name}
+                          style={{ animationDelay: `${idx * 50}ms` }}
+                          className="stagger-card p-5 rounded-3xl border border-slate-200 bg-white/80 hover:bg-white transition-all duration-200 flex items-center justify-between gap-4"
+                        >
                           <div className="space-y-1">
                             <span className="px-3 py-0.5 rounded-full bg-[#0B192C] text-amber-400 font-mono text-[11px] font-bold">
                               #{idx + 1} • {t.department}
@@ -2178,7 +2214,7 @@
 
             {/* TAB 4: BALLAR SHKALASI */}
             {activeTab === 'rules' && (
-              <div className="glass-apple rounded-3xl overflow-hidden">
+              <div className="glass-apple rounded-3xl overflow-hidden scroll-reveal">
                 <div className="bg-[#0B192C] text-white px-6 py-5 border-b-2 border-amber-500">
                   <span className="text-xs font-mono text-amber-400 uppercase">RASMIY BAHOLASH MEZONI</span>
                   <h3 className="text-xl font-display font-extrabold mt-0.5">
@@ -2189,7 +2225,7 @@
                   </p>
                 </div>
 
-                <div className="p-6 divide-y divide-white/70">
+                <div className="p-6 divide-y divide-slate-200/80">
                   {CERTIFICATE_RULES.map((rule) => (
                     <div key={rule.id} className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                       <div className="space-y-1">
@@ -2219,7 +2255,7 @@
 
             {/* TAB 5: QAL-AI MASLAHATCHI */}
             {activeTab === 'ai_guide' && (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 scroll-reveal">
                 <div className="lg:col-span-5 space-y-4">
                   <div className="bg-[#0B192C] text-white p-6 rounded-3xl space-y-3 shadow-lg">
                     <div className="flex items-center justify-between">
@@ -2289,13 +2325,13 @@
                   <div className="bg-[#0B192C] text-white px-5 py-3.5 font-display font-bold text-sm">
                     QAL-AI Rasmiy Muloqot Oynasi
                   </div>
-                  <div className="flex-1 p-5 overflow-y-auto space-y-3 bg-white/40">
+                  <div className="flex-1 p-5 overflow-y-auto space-y-3 bg-slate-50/70">
                     {aiMessages.map((m) => (
                       <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                         <div className={`max-w-[85%] p-3.5 rounded-2xl text-xs leading-relaxed whitespace-pre-line ${
                           m.role === 'user'
                             ? 'bg-[#0B192C] text-white shadow-sm'
-                            : 'bg-white/90 text-slate-900 border border-white shadow-sm'
+                            : 'bg-white text-slate-900 border border-slate-200 shadow-sm'
                         }`}>
                           {m.text}
                         </div>
@@ -2305,7 +2341,7 @@
                   </div>
                   <form
                     onSubmit={(e) => { e.preventDefault(); handleAskAi(); }}
-                    className="p-3.5 border-t border-white/70 flex gap-2 bg-white/60"
+                    className="p-3.5 border-t border-slate-200 flex gap-2 bg-white"
                   >
                     <input
                       type="text"
@@ -2322,11 +2358,11 @@
               </div>
             )}
 
-            {/* TAB 6: ADMIN BOSHQARUV MARKAZI (BINO RASMI BLOKISIZ TOZA ADMIN PANEL) */}
+            {/* TAB 6: ADMIN BOSHQARUV MARKAZI */}
             {activeTab === 'admin' && (
               <div className="space-y-6">
                 {!currentAdmin ? (
-                  <div className="glass-apple rounded-3xl p-8 text-center max-w-md mx-auto space-y-4">
+                  <div className="glass-apple rounded-3xl p-8 text-center max-w-md mx-auto space-y-4 scroll-reveal">
                     <div className="w-14 h-14 rounded-2xl bg-[#0B192C] text-amber-400 mx-auto flex items-center justify-center text-xl shadow-md">
                       🔒
                     </div>
@@ -2346,7 +2382,7 @@
                 ) : (
                   <>
                     {/* Admin Boshqaruv va Eksport Paneli */}
-                    <div className="bg-[#0B192C] text-white p-6 rounded-3xl flex flex-wrap items-center justify-between gap-4 shadow-lg">
+                    <div className="bg-[#0B192C] text-white p-6 rounded-3xl flex flex-wrap items-center justify-between gap-4 shadow-lg scroll-reveal">
                       <div>
                         <span className="text-[11px] font-mono text-amber-400 uppercase">FAOL ADMINISTRATOR • SERVER TASDIQLANGAN</span>
                         <h3 className="text-xl font-display font-extrabold mt-0.5">{currentAdmin.fullName}</h3>
@@ -2379,7 +2415,7 @@
                     </div>
 
                     {/* Moderatsiya navbati */}
-                    <div className="glass-apple rounded-3xl p-6">
+                    <div className="glass-apple rounded-3xl p-6 scroll-reveal">
                       <h4 className="font-display font-extrabold text-base text-[#0B192C] mb-4">
                         Tasdiqlash Kutilayotgan Sertifikatlar ({pendingRequests.length})
                       </h4>
@@ -2388,7 +2424,7 @@
                       ) : (
                         <div className="space-y-3">
                           {pendingRequests.map((req) => (
-                            <div key={req.id} className="p-4 rounded-2xl border border-white/80 bg-white/55 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div key={req.id} className="p-4 rounded-2xl border border-slate-200 bg-white/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                               <div>
                                 <div className="font-display font-bold text-sm text-[#0B192C]">
                                   {req.studentName} ({req.group}-guruh)
@@ -2422,7 +2458,7 @@
                     </div>
 
                     {/* Yangi Guruh Qo'shish & Parolni Yangilash */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 scroll-reveal">
                       <form onSubmit={handleAddGroup} className="glass-apple rounded-3xl p-6 space-y-3">
                         <h4 className="font-display font-extrabold text-base text-[#0B192C]">
                           ➕ Yangi Guruh Qo‘shish
@@ -2490,7 +2526,7 @@
                     </div>
 
                     {/* RBAC Adminlar & Audit Log */}
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 scroll-reveal">
                       <div className="glass-apple rounded-3xl p-6 space-y-4">
                         <div>
                           <h4 className="font-display font-extrabold text-base text-[#0B192C]">
@@ -2541,9 +2577,9 @@
                             + Adminni Qo‘shish
                           </button>
                         </form>
-                        <div className="pt-2 border-t border-white/70 space-y-1.5">
+                        <div className="pt-2 border-t border-slate-200 space-y-1.5">
                           {adminsList.map((adm) => (
-                            <div key={adm.id} className="flex items-center justify-between text-xs p-2.5 rounded-2xl bg-white/60">
+                            <div key={adm.id} className="flex items-center justify-between text-xs p-2.5 rounded-2xl bg-slate-50 border border-slate-200/70">
                               <div>
                                 <div className="font-bold text-[#0B192C]">{adm.fullName}</div>
                                 <div className="text-[11px] text-slate-500">{adm.role}</div>
@@ -2561,7 +2597,7 @@
                           <h4 className="font-display font-extrabold text-base text-[#0B192C]">
                             🛡️ Xavfsizlik va Faoliyatlar Jurnali (Audit Log)
                           </h4>
-                          <span className="text-[10px] font-mono text-slate-600 bg-white/80 px-2.5 py-1 rounded-full">
+                          <span className="text-[10px] font-mono text-slate-600 bg-slate-100 px-2.5 py-1 rounded-full">
                             So‘nggi {auditLogs.length} amal
                           </span>
                         </div>
@@ -2572,7 +2608,7 @@
                             </p>
                           ) : (
                             auditLogs.map((log) => (
-                              <div key={log.id} className="p-3 rounded-2xl bg-white/60 border border-white text-xs flex items-start justify-between gap-2">
+                              <div key={log.id} className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs flex items-start justify-between gap-2">
                                 <div>
                                   <span className="font-bold text-[#0B192C]">{log.actor}: </span>
                                   <span className="text-slate-700">{log.action}</span>
@@ -2615,7 +2651,7 @@
                   <span className="font-display font-bold text-xs text-amber-400">🤖 QAL-AI 24/7 Maslahatchi</span>
                   <button onClick={() => setIsFloatingAiOpen(false)} className="text-slate-300 hover:text-white text-xs cursor-pointer">✕</button>
                 </div>
-                <div className="p-3.5 h-64 overflow-y-auto space-y-2.5 bg-slate-50/70 text-xs">
+                <div className="p-3.5 h-64 overflow-y-auto space-y-2.5 bg-slate-50 text-xs">
                   {aiMessages.map((m) => (
                     <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                       <div className={`max-w-[85%] p-2.5 rounded-2xl whitespace-pre-line ${
@@ -2655,7 +2691,7 @@
 
           {/* MODAL 1: XAVFSIZ ADMIN KIRISH */}
           {isLoginModalOpen && (
-            <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-4">
+            <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-950/55 flex items-center justify-center p-4">
               <div className="glass-modal rounded-3xl max-w-md w-full overflow-hidden">
                 <div className="bg-[#0B192C] text-white px-6 py-4 flex items-center justify-between">
                   <span className="font-display font-bold text-base">Admin Tizimiga Kirish</span>
@@ -2702,7 +2738,7 @@
 
           {/* MODAL 2: O'QUVCHI VA SERTIFIKAT QO'SHISH */}
           {isAddModalOpen && (
-            <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+            <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-950/55 flex items-center justify-center p-4 overflow-y-auto">
               <div className="glass-modal rounded-3xl max-w-xl w-full overflow-hidden my-8">
                 <div className="bg-[#0B192C] text-white px-6 py-4 flex items-center justify-between">
                   <span className="font-display font-bold text-base">O‘quvchi va Sertifikat Kiritish</span>
@@ -2831,7 +2867,7 @@
 
           {/* MODAL 3: O'QUVCHI RASMIY OB'EKTIVKASI */}
           {selectedStudentModal && (
-            <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+            <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-950/55 flex items-center justify-center p-4 overflow-y-auto">
               <div className="glass-modal print-only-sheet rounded-3xl max-w-xl w-full overflow-hidden my-8">
                 <div className="bg-[#0B192C] text-white px-6 py-4 flex items-center justify-between">
                   <div>
@@ -2942,7 +2978,7 @@
 
           {/* MODAL 4: O'QUVCHINI TAHRIRLASH */}
           {editingStudent && (
-            <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-4">
+            <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-950/55 flex items-center justify-center p-4">
               <div className="glass-modal rounded-3xl max-w-md w-full overflow-hidden">
                 <div className="bg-[#0B192C] text-white px-6 py-4 flex items-center justify-between">
                   <span className="font-display font-bold text-base">O‘quvchi Ma’lumotlarini Tahrirlash</span>
@@ -2986,7 +3022,7 @@
 
           {/* MODAL 5: SERTIFIKAT NOMINI TAHRIRLASH */}
           {editingCert && (
-            <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-4">
+            <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-950/55 flex items-center justify-center p-4">
               <div className="glass-modal rounded-3xl max-w-md w-full overflow-hidden">
                 <div className="bg-[#0B192C] text-white px-6 py-4 flex items-center justify-between">
                   <span className="font-display font-bold text-base">Sertifikat Nomini Tahrirlash</span>
