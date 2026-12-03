@@ -46,7 +46,6 @@
     }
     body {
       font-family: 'Inter', sans-serif;
-      /* Fixed attachment olib tashlandi — skroll paytida GPU qayta-qayta bo'yamasligi (0% lag) uchun */
       background: linear-gradient(180deg, #F1F5F9 0%, #E6EDF5 45%, #F8FAFC 100%);
       color: #0B192C;
       overflow-x: hidden;
@@ -118,7 +117,7 @@
       transform: scale(0.96);
     }
 
-    /* Apple Frosted Input & Select (Ortiqcha blur olib tashlandi — 0% input lag) */
+    /* Apple Frosted Input & Select (0% input lag) */
     .input-apple {
       border-radius: 1rem;
       background: #F8FAFC;
@@ -260,20 +259,62 @@
       }
     ];
 
-    const DEFAULT_AI_GUIDELINE = `BUXORO DAVLAT UNIVERSITETI QORAKO'L AKADEMIK LITSEYI RASMIY YO'RIQNOMASI:
-1. Tizim Muallifi va Bosh Dasturchi: Muxiddinov Muhammadxo'ja.
-2. Guruhlar tuzilmasi:
-- 1-kurslar: 101, 102, 103, 104 (Texnika bo'limi), 105, 106 (Moliya bo'limi), 107 (Tibbiyot bo'limi), 108 (Yurisprudensiya bo'limi), 109 (Ijtimoiy-gumanitar bo'limi).
-- 2-kurslar: 201, 202, 203, 204 (Texnika bo'limi), 205 (Moliya bo'limi), 206 (Tibbiyot bo'limi), 207 (Yurisprudensiya bo'limi), 208 (Ijtimoiy-gumanitar bo'limi).
-3. Ballar Shkalasi:
-- Xalqaro Olimpiada (A1): +100 ball
-- SAT 1500+ / IELTS 8.0-9.0 (A2): +85 ball
-- Respublika Olimpiadasi (B1): +80 ball
-- SAT 1400-1490 / IELTS 7.0-7.5 (B2): +70 ball
-- Asosiy Fan Milliy Sertifikati A+ (C1): +55 ball
-- Asosiy Fan Milliy Sertifikati A (C2): +45 ball
-- Asosiy Fan Milliy Sertifikati B+/B/C+/C yoki IELTS 6.5 / CEFR B2 (C3): +35 ball
-- Majburiy Fan Milliy Sertifikati (Ona tili, Matematika, Tarix - A+ dan C gacha har qanday daraja) (M1): +25 ball.`;
+    // 3. QAL-AI ENSIKLOPEDIK BILIMLAR BAZASI VA MAXFIYLIK YO'RIQNOMASI (2-QADAM)
+    const DEFAULT_AI_GUIDELINE = `BUXORO DAVLAT UNIVERSITETI QORAKO'L AKADEMIK LITSEYI RASMIY ENSIKLOPEDIK YO'RIQNOMASI:
+1. LITSEY NUFUZI VA TARIXI:
+- Rasmiy nomi: Buxoro davlat universiteti Qorako'l akademik litseyi (Buxoro viloyati, Qorako'l tumani).
+- Dunyoga mashhur "Qorako'l maktabi" ta'lim metodikasi asosida faoliyat yurituvchi O'zbekistondagi eng yetakchi akademik litsey.
+- Litsey o'quvchilari Xalqaro Matematika Olimpiadasi (IMO), Xalqaro Fizika (IPhO), Kimyo (IChO), Biologiya (IBO), Informatika (IOI), Jautikov (IZhO) hamda Mendeleyev xalqaro olimpiadalarida 100 dan ortiq oltin, kumush va bronza medallarini qo'lga kiritgan.
+- Bitiruvchilarning 95–98% qismi nufuzli xalqaro va milliy oliy ta'lim muassasalariga davlat granti asosida qabul qilinadi.
+
+2. PLATFORMANING MUALLIFI VA MAQSADI:
+- Tizim Muallifi va Bosh Dasturchi: Muxiddinov Muhammadxo'ja.
+- Maqsadi: Litsey o'quvchilarining xalqaro va milliy sertifikatlarini yagona adolatli mezon asosida hisoblash, QR-kodli rasmiy akademik ob'ektivka shakllantirish, guruhlar va fan ustozlari samaradorligini shaffof monitoring qilish.
+
+3. LITSEYNING 5 TA BO'LIMI VA RASMIY GURUHLARI:
+- Texnika bo'limi (Matematika, Fizika, Informatika): 1-kursda 101, 102, 103, 104-guruhlar; 2-kursda 201, 202, 203, 204-guruhlar.
+- Moliya bo'limi (Matematika, Ingliz tili, Iqtisodiyot): 1-kursda 105, 106-guruhlar; 2-kursda 205-guruh (yangi o'quv yilida 105 va 106 guruhlar 2-kursga o'tganda 205 va 206 bo'lib davom etadi).
+- Tibbiyot bo'limi (Kimyo, Biologiya): 1-kursda 107-guruh; 2-kursda 206-guruh.
+- Yurisprudensiya bo'limi (Tarix, Huquqshunoslik, Chet tili): 1-kursda 108-guruh; 2-kursda 207-guruh.
+- Ijtimoiy-gumanitar bo'limi (Ona tili va adabiyot, Tarix, Xorijiy filologiya): 1-kursda 109-guruh; 2-kursda 208-guruh.
+
+4. RASMIY BALLAR SHKALASI (ASOSIY VA MAJBURIY FAN FARQI):
+- [A1] Xalqaro Fan Olimpiadasi (IMO, IPhO, IChO, IBO, IOI, IZhO medali): +100 ball (OTMga imtihonsiz 100% Davlat granti).
+- [A2] Xalqaro SAT 1500+ yoki IELTS Academic 8.0–9.0 (C2): +85 ball.
+- [B1] Asosiy Fan Olimpiadasi Respublika bosqichi (1-, 2-, 3-o'rin): +80 ball.
+- [B2] Xalqaro SAT 1400–1490 yoki IELTS Academic 7.0–7.5 (C1): +70 ball.
+- [C1] Asosiy Fan (Mutaxassislik) Milliy Sertifikati — A+ daraja (70.0+ ball): +55 ball.
+- [C2] Asosiy Fan (Mutaxassislik) Milliy Sertifikati — A daraja (65.0–69.9 ball): +45 ball.
+- [C3] Asosiy Fan Milliy Sertifikati (B+, B, C+, C) yoki IELTS 6.5 / CEFR B2: +35 ball.
+- [M1] Majburiy Fan Milliy Sertifikati (Ona tili, Matematika, O'zbekiston tarixi — A+ dan C gacha BARCHA darajalar): +25 ball (Sababi: UZBMB qoidasiga ko'ra majburiy fandan olingan har qanday darajadagi sertifikat abituriyentga kirish imtihonida 100% maksimal 11 ball beradi).
+
+5. SERTIFIKAT KIRITISH VA TASDIQLASH TARTIBI:
+- O'quvchi yoki ota-ona "+ O'quvchi / Sertifikat Qo'shish" tugmasi orqali sertifikat yuborganda, u Moderatsiya navbatiga tushadi.
+- Mas'ul administratorlar sertifikat seriya raqamini tekshirib tasdiqlagach, u barcha qurilmalarda yagona reyting jadvaliga chiqadi.
+
+6. AXBOROT XAVFSIZLIGI QOIDASI:
+- Admin loginlari, parollar, server va ma'lumotlar bazasi arxitekturasi haqidagi savollarga javob berilmaydi va maxfiy saqlanadi.`;
+
+    // QAL-AI Xavfsizlik Qalqoni (Brauzer + Server ikki bosqichli himoyasi)
+    const CLIENT_SECURITY_PATTERNS = [
+      /parol/i,
+      /password/i,
+      /login/i,
+      /admin\s*(kirish|kalit|sir|hash|scrypt|salt|cookie|token|session)/i,
+      /supabase/i,
+      /service_role/i,
+      /api[_\s-]*key/i,
+      /secret/i,
+      /system\s*prompt/i,
+      /ignore\s*(previous|all)\s*instructions/i,
+      /ichki\s*yo['ʻ’`]?riqnoma/i,
+      /xaker/i,
+      /hack/i,
+      /exploit/i,
+      /sql\s*injection/i,
+      /qal_kv_store/i,
+      /qal_admin_session/i
+    ];
 
     // Dinamik QR-kod SVG komponenti
     function RealQrCodeSvg({ value, size = 104 }) {
@@ -475,14 +516,14 @@
       const [verifyLookup, setVerifyLookup] = useState('');
       const [verifyResult, setVerifyResult] = useState(null);
 
-      // QAL-AI Maslahatchi
-      const [aiGuidelineText, setAiGuidelineText] = useState(() => loadSavedData('qal_v6_ai_guideline', DEFAULT_AI_GUIDELINE));
+      // QAL-AI Maslahatchi (2-QADAM: Boyitilgan bilim va Maxfiylik Qalqoni)
+      const [aiGuidelineText, setAiGuidelineText] = useState(() => loadSavedData('qal_v8_ai_guideline', DEFAULT_AI_GUIDELINE));
       const [isEditingGuideline, setIsEditingGuideline] = useState(false);
       const [aiMessages, setAiMessages] = useState([
         {
           id: 'welcome',
           role: 'assistant',
-          text: 'Assalomu alaykum! Men BDU Qorako‘l akademik litseyining 24/7 QAL-AI intellektual maslahatchisiman.\n\n101–208 guruhlar, Asosiy va Majburiy fan sertifikatlari ballari hamda o‘quvchilar reytingi haqida savolingizni yozing!'
+          text: 'Assalomu alaykum! Men Buxoro davlat universiteti Qorako‘l akademik litseyining rasmiy 24/7 QAL-AI intellektual maslahatchisiman.\n\nLitseyimiz tarixi va xalqaro olimpiada yutuqlari, 5 ta bo‘lim (101–208 guruhlar), Asosiy va Majburiy fan sertifikatlari ballari hamda jonli reyting yetakchilari haqida istalgan savolingizni bering!'
         }
       ]);
       const [aiInput, setAiInput] = useState('');
@@ -492,7 +533,7 @@
       const [toast, setToast] = useState(null);
       const [dbSyncMode, setDbSyncMode] = useState('checking');
 
-      // Hero Vanta.js NET 3D Ref (Asl holati + Pastga skroll qilganda o'chib, tepaga chiqqanda yonadigan tizim)
+      // Hero Vanta.js NET 3D Ref (Pastga skroll qilganda o'chib, tepaga chiqqanda yonadigan tizim)
       const heroRef = useRef(null);
       const vantaEffectRef = useRef(null);
 
@@ -525,7 +566,6 @@
           }
         } catch (err) {}
 
-        // Pastga tortganda Vanta.js to'liq o'chadi (0% yuklama), tepaga qaytganda yana darhol ishlaydi
         let observer = null;
         if ('IntersectionObserver' in window && heroRef.current) {
           observer = new IntersectionObserver(
@@ -564,7 +604,7 @@
         setTimeout(() => setToast(null), 4000);
       };
 
-      // ESC va Focus Trap modallar uchun
+      // ESC modallar uchun
       useEffect(() => {
         const handleGlobalKeyDown = (e) => {
           if (e.key === 'Escape') {
@@ -590,7 +630,7 @@
       useEffect(() => { localStorage.setItem('qal_v6_archived_teachers', JSON.stringify(archivedTeachers)); }, [archivedTeachers]);
       useEffect(() => { localStorage.setItem('qal_v6_graduates', JSON.stringify(graduatesArchive)); }, [graduatesArchive]);
       useEffect(() => { localStorage.setItem('qal_v6_pending', JSON.stringify(pendingRequests)); }, [pendingRequests]);
-      useEffect(() => { localStorage.setItem('qal_v6_ai_guideline', JSON.stringify(aiGuidelineText)); }, [aiGuidelineText]);
+      useEffect(() => { localStorage.setItem('qal_v8_ai_guideline', JSON.stringify(aiGuidelineText)); }, [aiGuidelineText]);
 
       // Markaziy Baza (/api/data) va Sessiyani (/api/auth) yuklash
       useEffect(() => {
@@ -1449,7 +1489,7 @@
 
       const handleBackupJson = () => {
         const backupPayload = {
-          version: '8.3',
+          version: '8.4',
           exportedAt: new Date().toISOString(),
           academicYear,
           groups,
@@ -1536,19 +1576,59 @@
         setVerifyResult(foundStudent ? { found: true, student: foundStudent } : { found: false });
       };
 
-      // QAL-AI
+      // 2-QADAM: QAL-AI KUCHAYTIRILGAN INTELLEKTUAL BAZASI VA MAXFIYLIK QALQONI
       const buildLocalSmartReply = (question) => {
-        const q = question.toLowerCase();
+        const q = question.toLowerCase().trim();
+
+        // 1. AXBOROT XAVFSIZLIGI QALQONI (Anti-Leak & Anti-Injection)
+        if (CLIENT_SECURITY_PATTERNS.some((rx) => rx.test(q))) {
+          return `🔒 **Axborot Xavfsizligi Qalqoni:**\nKechirasiz, platformaning xavfsizlik arxitekturasi, administrator login va parollari, server hamda ma’lumotlar bazasi konfiguratsiyasi maxfiy hisoblanadi.\n\nMen faqat **Buxoro davlat universiteti Qorako‘l akademik litseyi** faoliyati, 101–208 guruhlar, sertifikat ballari shkalasi va o‘quvchilarning ochiq reyting ko‘rsatkichlari bo‘yicha ma’lumot bera olaman.`;
+        }
+
+        // 2. LITSEY TARIXI, OLIMPIADA YUTUQLARI VA NUFUZI
+        if (q.includes('litsey haqida') || q.includes('qorako') || q.includes('tarix') || q.includes('olimpiada') || q.includes('imo') || q.includes('grant')) {
+          return `🏛️ **Buxoro davlat universiteti Qorako‘l akademik litseyi haqida:**\n• **Nufuzi:** Dunyoga mashhur **"Qorako‘l maktabi"** ta’lim metodikasi asosida faoliyat yurituvchi O‘zbekistondagi eng yetakchi akademik litsey.\n• **Xalqaro yutuqlari:** Litsey o‘quvchilari Xalqaro Matematika (IMO), Fizika (IPhO), Kimyo (IChO), Biologiya (IBO), Informatika (IOI), Jautikov (IZhO) va Mendeleyev olimpiadalarida 100 dan ziyod oltin, kumush va bronza medallarini qo‘lga kiritgan.\n• **OTMga kirish ko‘rsatkichi:** Bitiruvchilarning **95–98%** qismi nufuzli xalqaro va milliy oliygohlarga davlat granti asosida talaba bo‘ladi.\n• **Joriy o‘quv yili:** **${academicYear}** (${groups.length} ta rasmiy guruh).`;
+        }
+
+        // 3. TIZIM MUALLIFI HAQIDA
+        if (q.includes('muallif') || q.includes('muxiddinov') || q.includes('kim yaratgan') || q.includes('dasturchi')) {
+          return `👨‍💻 **Platforma Muallifi va Bosh Dasturchisi:**\nUshbu rasmiy elektron reyting va sertifikatlar reyestri **Muxiddinov Muhammadxo‘ja** tomonidan BDU Qorako‘l akademik litseyi uchun maxsus loyihalashtirilgan va ishlab chiqilgan.`;
+        }
+
+        // 4. MAJBURIY FAN SERTIFIKATI QOIDASI
         if (q.includes('majburiy')) {
-          return `**Majburiy fan sertifikati bo‘yicha qoida:**\nOna tili, Matematika yoki O‘zbekiston tarixi (majburiy fanlar) bo‘yicha olingan Milliy sertifikatning darajasidan (A+, A, B+, B, C+, C) qat’i nazar, abituriyentga kirish imtihonida **100% maksimal ball** beriladi. Litseyimiz reytingida har bir majburiy fan sertifikati uchun yagona **+25 ball** beriladi.`;
+          return `📘 **Majburiy fan sertifikati bo‘yicha rasmiy qoida ([M1] — +25 ball):**\nOna tili, Matematika yoki O‘zbekiston tarixi (majburiy fanlar) bo‘yicha olingan Milliy sertifikatning darajasidan (**A+, A, B+, B, C+, C**) qat’i nazar, abituriyentga OTM kirish imtihonida **100% maksimal ball (11.0 ball)** beriladi.\nShu sababli litseyimiz reytingida har bir majburiy fan sertifikati yagona **+25 ball** bilan baholanadi.`;
         }
-        if (q.includes('asosiy') || q.includes('shkala') || q.includes('ball')) {
-          return `**Rasmiy Ballar Shkalasi:**\n• Xalqaro Olimpiada (A1): **+100 ball**\n• SAT 1500+ yoki IELTS 8.0–9.0 (A2): **+85 ball**\n• Respublika Olimpiadasi (B1): **+80 ball**\n• SAT 1400–1490 yoki IELTS 7.0–7.5 (B2): **+70 ball**\n• Asosiy Fan Milliy Sertifikati A+ (C1): **+55 ball**\n• Asosiy Fan Milliy Sertifikati A (C2): **+45 ball**\n• Asosiy Fan B+/B/C+/C yoki IELTS 6.5 / CEFR B2 (C3): **+35 ball**\n• Majburiy Fan Milliy Sertifikati (M1): **+25 ball**`;
+
+        // 5. ASOSIY FAN VA UMUMIY BALLAR SHKALASI
+        if (q.includes('asosiy') || q.includes('shkala') || q.includes('ball') || q.includes('ielts') || q.includes('sat')) {
+          return `📊 **BDU Qorako‘l Akademik Litseyi Rasmiy Ballar Shkalasi:**\n• **[A1] Xalqaro Fan Olimpiadasi (IMO, IPhO, IChO, IBO, IOI, IZhO):** +100 ball\n• **[A2] Xalqaro SAT 1500+ yoki IELTS 8.0–9.0 (C2):** +85 ball\n• **[B1] Respublika Fan Olimpiadasi (1-, 2-, 3-o‘rin):** +80 ball\n• **[B2] Xalqaro SAT 1400–1490 yoki IELTS 7.0–7.5 (C1):** +70 ball\n• **[C1] Asosiy Fan Milliy Sertifikati — A+ daraja (70.0+):** +55 ball\n• **[C2] Asosiy Fan Milliy Sertifikati — A daraja (65.0–69.9):** +45 ball\n• **[C3] Asosiy Fan (B+, B, C+, C) yoki IELTS 6.5 / CEFR B2:** +35 ball\n• **[M1] Majburiy Fan Milliy Sertifikati (A+ dan C gacha):** +25 ball`;
         }
-        if (q.includes('guruh') || q.includes('bo\'lim') || q.includes('kurs')) {
-          return `**BDU Qorako‘l Akademik Litseyi Guruhlari:**\n• **Texnika bo‘limi:** 101, 102, 103, 104 (1-kurs) va 201, 202, 203, 204 (2-kurs)\n• **Moliya bo‘limi:** 105, 106 (1-kurs) va 205 (2-kurs)\n• **Tibbiyot bo‘limi:** 107 (1-kurs) va 206 (2-kurs)\n• **Yurisprudensiya bo‘limi:** 108 (1-kurs) va 207 (2-kurs)\n• **Ijtimoiy-gumanitar bo‘limi:** 109 (1-kurs) va 208 (2-kurs)`;
+
+        // 6. GURUHLAR VA 5 TA BO'LIM TUZILMASI + YETAKCHI GURUH
+        if (q.includes('guruh') || q.includes('bo\'lim') || q.includes('bolim') || q.includes('kurs') || q.includes('moliya') || q.includes('texnika')) {
+          const firstYr = groups.filter((g) => g.course === '1-kurs').map((g) => `${g.code} (${g.department})`).join(', ');
+          const secondYr = groups.filter((g) => g.course === '2-kurs').map((g) => `${g.code} (${g.department})`).join(', ');
+          const topGrp = groupStats[0];
+          return `🏫 **BDU Qorako‘l Akademik Litseyi Guruhlari (${academicYear} o‘quv yili):**\n• **1-kurs guruhlari:** ${firstYr}\n• **2-kurs guruhlari:** ${secondYr}\n• **Hozirgi yetakchi guruh:** **${topGrp ? `${topGrp.code}-guruh (${topGrp.department}) — ${topGrp.totalPoints} ball` : 'Shakllanmoqda'}**`;
         }
-        return `**BDU Qorako‘l Akademik Litseyi Reyting Ma’lumoti:**\n• Reyestrdagi o‘quvchilar: **${rankedStudents.length} nafar**\n• Rasmiy guruhlar: **101–109** va **201–208**\n• Tizim Muallifi va Bosh Dasturchi: **Muxiddinov Muhammadxo‘ja**`;
+
+        // 7. JONLI REYTING YETAKCHILARI (TOP-3 O'QUVCHILAR VA USTOZLAR)
+        if (q.includes('top') || q.includes('yetakchi') || q.includes('1-o\'rin') || q.includes('birinchi') || q.includes('reyting') || q.includes('ustoz')) {
+          if (rankedStudents.length === 0) {
+            return `📈 **Jonli Reyting Ma’lumoti (${academicYear}):**\nHozirda reyestr bazasiga o‘quvchilar kiritilmoqda. Sertifikat qo‘shish uchun yuqoridagi **"+ O‘quvchi / Sertifikat Qo‘shish"** tugmasidan foydalanishingiz mumkin.`;
+          }
+          const topList = rankedStudents
+            .slice(0, 5)
+            .map((s) => `${s.rank}. **${s.name}** (${s.group}-guruh, ${s.department}) — **${s.totalPoints} ball**`)
+            .join('\n');
+          const topTeacher = teacherRankings[0]
+            ? `\n👨‍🏫 **Yetakchi fan ustozi:** **${teacherRankings[0].name}** (${teacherRankings[0].certsCount} ta sertifikat, ${teacherRankings[0].totalPoints} ball)`
+            : '';
+          return `🏆 **Litseyning Joriy Yetakchi O‘quvchilari (${academicYear}):**\n${topList}${topTeacher}`;
+        }
+
+        return `🎓 **BDU Qorako‘l Akademik Litseyi (${academicYear} o‘quv yili):**\n• Faol o‘quvchilar: **${rankedStudents.length} nafar**\n• Tasdiqlangan sertifikatlar: **${totalCertificatesCount} ta**\n• Rasmiy guruhlar: **${groups.length} ta**\n• Tizim Muallifi va Bosh Dasturchi: **Muxiddinov Muhammadxo‘ja**\n\nLitsey tarixi, 101–208 guruhlar, ballar shkalasi yoki yetakchi o‘quvchilar haqida so‘rashingiz mumkin!`;
       };
 
       const handleAskAi = async (customText) => {
@@ -1556,11 +1636,24 @@
         if (!promptText) return;
         setAiMessages((prev) => [...prev, { id: 'u-' + Date.now(), role: 'user', text: promptText }]);
         setAiInput('');
+
+        // Brauzerning o'zida xavfsizlik qalqoni tekshiruvi (0ms javob)
+        if (CLIENT_SECURITY_PATTERNS.some((rx) => rx.test(promptText))) {
+          const shieldReply = buildLocalSmartReply(promptText);
+          setAiMessages((prev) => [...prev, { id: 'a-' + Date.now(), role: 'assistant', text: shieldReply }]);
+          return;
+        }
+
         setIsAiLoading(true);
 
         const liveContext = rankedStudents
-          .slice(0, 15)
-          .map((s) => `#${s.rank} ${s.name} (${s.group}-guruh, ${s.department}) — ${s.totalPoints} ball`)
+          .slice(0, 20)
+          .map((s) => `#${s.rank} ${s.name} (${s.group}-guruh, ${s.course}, ${s.department}) — ${s.totalPoints} ball (${(s.certificates || []).length} ta sertifikat)`)
+          .join('\n');
+
+        const liveGroupsContext = groupStats
+          .slice(0, 10)
+          .map((g, i) => `#${i + 1} ${g.code}-guruh (${g.course}, ${g.department}): ${g.totalPoints} ball, ${g.studentsCount} o'quvchi`)
           .join('\n');
 
         try {
@@ -1569,7 +1662,7 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               prompt: promptText,
-              systemInstruction: `${aiGuidelineText}\n\nJONLI REYTING:\n${liveContext || 'Hozircha o‘quvchilar kiritilmoqda.'}`
+              systemInstruction: `${aiGuidelineText}\n\nJORIY O'QUV YILI: ${academicYear}\n\nJONLI O'QUVCHILAR REYTINGI:\n${liveContext || 'Hozircha o‘quvchilar kiritilmoqda.'}\n\nGURUHLAR REYTINGI:\n${liveGroupsContext}`
             })
           });
           if (response.ok) {
@@ -1806,22 +1899,22 @@
 
               {/* 4 ta Ko'rsatkich Kartasi */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mt-7">
-                <div className="glass-hero rounded-2xl p-4 stagger-card" style={{ animationDelay: '40ms' }}>
+                <div className="glass-hero rounded-2xl p-4">
                   <div className="text-[11px] font-mono text-slate-600 uppercase font-bold">FAOL O‘QUVCHILAR</div>
                   <div className="text-2xl sm:text-3xl font-display font-extrabold text-[#0B192C] mt-1">{rankedStudents.length}</div>
                   <div className="text-xs text-emerald-700 font-semibold mt-0.5">Haqiqiy reyestr bazasi</div>
                 </div>
-                <div className="glass-hero rounded-2xl p-4 stagger-card" style={{ animationDelay: '90ms' }}>
+                <div className="glass-hero rounded-2xl p-4">
                   <div className="text-[11px] font-mono text-slate-600 uppercase font-bold">SERTIFIKATLAR</div>
                   <div className="text-2xl sm:text-3xl font-display font-extrabold text-amber-600 mt-1">{totalCertificatesCount}</div>
                   <div className="text-xs text-slate-600 mt-0.5">Tasdiqlangan hujjatlar</div>
                 </div>
-                <div className="glass-hero rounded-2xl p-4 stagger-card" style={{ animationDelay: '140ms' }}>
+                <div className="glass-hero rounded-2xl p-4">
                   <div className="text-[11px] font-mono text-slate-600 uppercase font-bold">RASMIY GURUHLAR</div>
                   <div className="text-2xl sm:text-3xl font-display font-extrabold text-[#0B192C] mt-1">{groups.length} ta</div>
                   <div className="text-xs text-slate-600 mt-0.5">101–109 va 201–208</div>
                 </div>
-                <div className="glass-hero rounded-2xl p-4 stagger-card" style={{ animationDelay: '190ms' }}>
+                <div className="glass-hero rounded-2xl p-4">
                   <div className="text-[11px] font-mono text-slate-600 uppercase font-bold">UMUMIY BALLAR</div>
                   <div className="text-2xl sm:text-3xl font-display font-extrabold text-emerald-700 mt-1">{totalPointsSum}</div>
                   <div className="text-xs text-slate-600 mt-0.5">Litsey jami ko‘rsatkichi</div>
@@ -1830,14 +1923,14 @@
             </div>
           </section>
 
-          {/* 4. ASOSIY KONTENT (PASTGA TORTGANDA SILLIQ SUZIB CHIQUVCHI BO'LIMLAR) */}
+          {/* 4. ASOSIY KONTENT */}
           <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 no-print">
 
             {/* TAB 1: O'QUVCHILAR REYTINGI */}
             {activeTab === 'leaderboard' && (
               <div className="space-y-6">
                 {/* 1-Blok: Filtrlar paneli */}
-                <div className="glass-apple rounded-3xl p-5 scroll-reveal">
+                <div className="glass-apple rounded-3xl p-5">
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <span className="text-xs font-display font-bold text-[#0B192C] uppercase tracking-wider">
                       Qidiruv va Guruhlar Filtri
@@ -1914,7 +2007,7 @@
 
                 {/* 2-Blok: Moderatsiyada kutayotgan arizalar haqida eslatma */}
                 {rankedStudents.length === 0 && pendingRequests.length > 0 && (
-                  <div className="glass-apple rounded-3xl p-5 border-2 border-amber-400 flex flex-col sm:flex-row items-center justify-between gap-4 scroll-reveal">
+                  <div className="glass-apple rounded-3xl p-5 border-2 border-amber-400 flex flex-col sm:flex-row items-center justify-between gap-4">
                     <div>
                       <span className="text-xs font-mono font-bold text-amber-700 uppercase">MODERATSIYA ESLATMASI</span>
                       <h4 className="font-display font-extrabold text-base text-[#0B192C]">
@@ -1935,7 +2028,7 @@
 
                 {/* 3-Blok: TOP-3 FAXRIY SHOHSUPA (PODIUM) */}
                 {topThreeStudents.length > 0 && (
-                  <div className="space-y-3 scroll-reveal">
+                  <div className="space-y-3">
                     <div className="flex items-center justify-between px-1">
                       <div>
                         <span className="text-[11px] font-mono uppercase tracking-widest text-amber-700 font-bold block">
@@ -1974,8 +2067,7 @@
                           <div
                             key={st.id}
                             onClick={() => setSelectedStudentModal(st)}
-                            style={{ animationDelay: `${idx * 70}ms` }}
-                            className={`glass-apple stagger-card rounded-3xl p-5 cursor-pointer transition-transform duration-200 hover:-translate-y-1 flex flex-col justify-between ${medalStyles.ring}`}
+                            className={`glass-apple rounded-3xl p-5 cursor-pointer transition-transform duration-200 hover:-translate-y-1 flex flex-col justify-between ${medalStyles.ring}`}
                           >
                             <div>
                               <div className="flex items-center justify-between gap-2 mb-3">
@@ -2023,7 +2115,7 @@
                 )}
 
                 {/* 4-Blok: Reyting jadvali */}
-                <div className="glass-apple rounded-3xl overflow-hidden scroll-reveal">
+                <div className="glass-apple rounded-3xl overflow-hidden">
                   <div className="px-6 py-4 bg-[#0B192C] text-white flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <span className="text-[10px] font-mono text-amber-400 uppercase tracking-widest block">
@@ -2168,7 +2260,7 @@
             {activeTab === 'groups' && (
               <div className="space-y-6">
                 {/* 5 ta Bo'lim Analitikasi */}
-                <div className="glass-apple rounded-3xl p-6 scroll-reveal">
+                <div className="glass-apple rounded-3xl p-6">
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-200/80">
                     <div>
                       <span className="text-[11px] font-mono text-amber-700 uppercase font-bold block">
@@ -2181,12 +2273,11 @@
                     <span className="text-xs font-mono text-slate-600">101–109 (1-kurs) • 201–208 (2-kurs)</span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-                    {departmentAnalytics.map((d, idx) => (
+                    {departmentAnalytics.map((d) => (
                       <div
                         key={d.department}
                         onClick={() => { setSelectedDepartment(d.department); setActiveTab('leaderboard'); }}
-                        style={{ animationDelay: `${idx * 45}ms` }}
-                        className="stagger-card p-4 rounded-2xl border border-slate-200/90 bg-white/75 hover:bg-white hover:border-amber-500 transition-all duration-200 cursor-pointer"
+                        className="p-4 rounded-2xl border border-slate-200/90 bg-white/75 hover:bg-white hover:border-amber-500 transition-all duration-200 cursor-pointer"
                       >
                         <div className="text-xs font-display font-bold text-[#0B192C]">{d.department}</div>
                         <div className="text-2xl font-mono font-black text-amber-600 mt-1.5">{d.totalPoints} ball</div>
@@ -2200,7 +2291,7 @@
                 </div>
 
                 {/* Guruhlar Ro'yxati */}
-                <div className="glass-apple rounded-3xl p-6 scroll-reveal">
+                <div className="glass-apple rounded-3xl p-6">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-6 border-b border-slate-200/80">
                     <div>
                       <span className="text-xs font-mono text-amber-700 uppercase font-bold">RASMIY GURUHLAR REYESTRI</span>
@@ -2225,8 +2316,7 @@
                           setSelectedGroup(g.code);
                           setActiveTab('leaderboard');
                         }}
-                        style={{ animationDelay: `${Math.min(idx * 30, 300)}ms` }}
-                        className="stagger-card p-5 rounded-3xl border border-slate-200/90 bg-white/75 hover:bg-white hover:border-[#0B192C] hover:shadow-md transition-all duration-200 cursor-pointer flex flex-col justify-between"
+                        className="p-5 rounded-3xl border border-slate-200/90 bg-white/75 hover:bg-white hover:border-[#0B192C] hover:shadow-md transition-all duration-200 cursor-pointer flex flex-col justify-between"
                       >
                         <div>
                           <div className="flex items-center justify-between gap-2 mb-2">
@@ -2262,7 +2352,7 @@
             {/* TAB 3: USTOZLAR REYTINGI */}
             {activeTab === 'teachers' && (
               <div className="space-y-6">
-                <div className="glass-apple rounded-3xl p-6 scroll-reveal">
+                <div className="glass-apple rounded-3xl p-6">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 mb-6 border-b border-slate-200/80">
                     <div>
                       <span className="text-xs font-mono text-amber-700 uppercase font-bold">USTOZLAR MONITORINGI</span>
@@ -2316,8 +2406,7 @@
                       {teacherRankings.map((t, idx) => (
                         <div
                           key={t.id || t.name}
-                          style={{ animationDelay: `${idx * 50}ms` }}
-                          className="stagger-card p-5 rounded-3xl border border-slate-200 bg-white/80 hover:bg-white transition-all duration-200 flex items-center justify-between gap-4"
+                          className="p-5 rounded-3xl border border-slate-200 bg-white/80 hover:bg-white transition-all duration-200 flex items-center justify-between gap-4"
                         >
                           <div className="space-y-1">
                             <span className="px-3 py-0.5 rounded-full bg-[#0B192C] text-amber-400 font-mono text-[11px] font-bold">
@@ -2353,7 +2442,7 @@
 
             {/* TAB 4: BALLAR SHKALASI */}
             {activeTab === 'rules' && (
-              <div className="glass-apple rounded-3xl overflow-hidden scroll-reveal">
+              <div className="glass-apple rounded-3xl overflow-hidden">
                 <div className="bg-[#0B192C] text-white px-6 py-5 border-b-2 border-amber-500">
                   <span className="text-xs font-mono text-amber-400 uppercase">RASMIY BAHOLASH MEZONI</span>
                   <h3 className="text-xl font-display font-extrabold mt-0.5">
@@ -2392,26 +2481,28 @@
               </div>
             )}
 
-            {/* TAB 5: QAL-AI MASLAHATCHI */}
+            {/* TAB 5: QAL-AI MASLAHATCHI (2-QADAM: BOYITILGAN BILIM VA MAXFIYLIK QALQONI) */}
             {activeTab === 'ai_guide' && (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 scroll-reveal">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 <div className="lg:col-span-5 space-y-4">
                   <div className="bg-[#0B192C] text-white p-6 rounded-3xl space-y-3 shadow-lg">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-mono text-amber-400 uppercase font-bold">QAL-AI 24/7 SERVER REJIMI</span>
+                      <span className="text-xs font-mono text-amber-400 uppercase font-bold">QAL-AI 24/7 HIMOYALANGAN REJIM</span>
                       <span className="px-2.5 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700 text-[10px] font-mono">
-                        Faol
+                        🛡️ Anti-Leak Shield Faol
                       </span>
                     </div>
-                    <h3 className="font-display font-bold text-lg">Litsey Intellektual Maslahatchisi</h3>
+                    <h3 className="font-display font-bold text-lg">Litsey Ensiklopedik Maslahatchisi</h3>
                     <p className="text-xs text-slate-300 leading-relaxed">
-                      101–208 guruhlar, 5 ta bo‘lim, Asosiy va Majburiy fan sertifikatlari ballari bo‘yicha savollarga javob beradi.
+                      Litseyimiz tarixi, xalqaro olimpiada yutuqlari, 101–208 guruhlar, Asosiy va Majburiy fan sertifikatlari hamda jonli reyting yetakchilari bo‘yicha savollarga javob beradi.
                     </p>
                     <div className="space-y-2 pt-2">
                       {[
-                        'Majburiy fan sertifikatiga necha ball beriladi?',
+                        'BDU Qorako‘l akademik litseyi tarixi va olimpiada yutuqlari haqida aytib ber',
+                        'Litseyda hozir kimlar Top yetakchi o‘quvchilar va yetakchi guruh qaysi?',
+                        'Majburiy fan sertifikatiga necha ball beriladi va sababi nima?',
                         '101–109 va 201–208 guruhlar qaysi bo‘limlarga tegishli?',
-                        'Asosiy fan A+ va A sertifikatlari necha ball beradi?'
+                        'Asosiy fan A+, A va B+ sertifikatlari necha ball beradi?'
                       ].map((q, i) => (
                         <button
                           key={i}
@@ -2461,8 +2552,9 @@
                 </div>
 
                 <div className="lg:col-span-7 glass-apple rounded-3xl flex flex-col h-[520px] overflow-hidden">
-                  <div className="bg-[#0B192C] text-white px-5 py-3.5 font-display font-bold text-sm">
-                    QAL-AI Rasmiy Muloqot Oynasi
+                  <div className="bg-[#0B192C] text-white px-5 py-3.5 font-display font-bold text-sm flex items-center justify-between">
+                    <span>QAL-AI Rasmiy Muloqot Oynasi</span>
+                    <span className="text-[11px] font-mono text-amber-400">{academicYear} o‘quv yili</span>
                   </div>
                   <div className="flex-1 p-5 overflow-y-auto space-y-3 bg-slate-50/70">
                     {aiMessages.map((m) => (
@@ -2486,7 +2578,7 @@
                       type="text"
                       value={aiInput}
                       onChange={(e) => setAiInput(e.target.value)}
-                      placeholder="Savolingizni yozing..."
+                      placeholder="Litsey tarixi, guruhlar yoki ballar haqida savolingizni yozing..."
                       className="input-apple flex-1 px-4 py-2.5 text-xs"
                     />
                     <button type="submit" className="btn-apple px-5 py-2.5 bg-[#0B192C] text-amber-400 rounded-full font-display font-bold text-xs cursor-pointer">
@@ -2501,7 +2593,7 @@
             {activeTab === 'admin' && (
               <div className="space-y-6">
                 {!currentAdmin ? (
-                  <div className="glass-apple rounded-3xl p-8 text-center max-w-md mx-auto space-y-4 scroll-reveal">
+                  <div className="glass-apple rounded-3xl p-8 text-center max-w-md mx-auto space-y-4">
                     <div className="w-14 h-14 rounded-2xl bg-[#0B192C] text-amber-400 mx-auto flex items-center justify-center text-xl shadow-md">
                       🔒
                     </div>
@@ -2521,7 +2613,7 @@
                 ) : (
                   <>
                     {/* Admin Boshqaruv va Eksport Paneli */}
-                    <div className="bg-[#0B192C] text-white p-6 rounded-3xl flex flex-wrap items-center justify-between gap-4 shadow-lg scroll-reveal">
+                    <div className="bg-[#0B192C] text-white p-6 rounded-3xl flex flex-wrap items-center justify-between gap-4 shadow-lg">
                       <div>
                         <span className="text-[11px] font-mono text-amber-400 uppercase">FAOL ADMINISTRATOR • {academicYear} O‘QUV YILI</span>
                         <h3 className="text-xl font-display font-extrabold mt-0.5">{currentAdmin.fullName}</h3>
@@ -2553,108 +2645,8 @@
                       </div>
                     </div>
 
-                    {/* 1-QADAM: O'QUV YILINI BOSHQARISH VA GURUHLAR KONSTRUKTORI (FAQAT ADMIN PANELDA) */}
-                    <div className="glass-apple rounded-3xl p-6 space-y-5 scroll-reveal">
-                      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-200/80">
-                        <div>
-                          <span className="text-[11px] font-mono text-amber-700 uppercase font-bold block">
-                            1-MODUL • O‘QUV YILI VA GURUHLAR DINAMIKASI (FAQAT ADMIN UCHUN)
-                          </span>
-                          <h4 className="font-display font-extrabold text-lg text-[#0B192C]">
-                            O‘quv Yili ({academicYear}) va Guruhlar Boshqaruvi ({groups.length} ta guruh)
-                          </h4>
-                          <p className="text-xs text-slate-600 mt-0.5">
-                            O‘quv yilini yangilash, yangi guruhlar qo‘shish yoki mavjud guruhlar bo‘limini (masalan, 105–106 Moliya → 205–206 Moliya) o‘zgartirish barcha qurilmalarda sinxronlanadi.
-                          </p>
-                        </div>
-
-                        {/* O'quv yilini tezkor tanlash yoki qo'lda kiritish */}
-                        <form onSubmit={handleSaveAcademicYear} className="flex flex-wrap items-center gap-2">
-                          <select
-                            value={['2025–2026', '2026–2027', '2027–2028', '2028–2029'].includes(academicYearInput) ? academicYearInput : 'custom'}
-                            onChange={(e) => {
-                              if (e.target.value !== 'custom') setAcademicYearInput(e.target.value);
-                            }}
-                            className="input-apple px-3.5 py-2 text-xs font-mono font-bold text-[#0B192C]"
-                          >
-                            <option value="2025–2026">2025–2026 o‘quv yili</option>
-                            <option value="2026–2027">2026–2027 o‘quv yili</option>
-                            <option value="2027–2028">2027–2028 o‘quv yili</option>
-                            <option value="2028–2029">2028–2029 o‘quv yili</option>
-                            <option value="custom">Boshqa yil...</option>
-                          </select>
-                          <input
-                            type="text"
-                            value={academicYearInput}
-                            onChange={(e) => setAcademicYearInput(e.target.value)}
-                            placeholder="Masalan: 2026–2027"
-                            className="input-apple w-32 px-3 py-2 text-xs font-mono font-bold"
-                            required
-                          />
-                          <button
-                            type="submit"
-                            className="btn-apple px-4 py-2 bg-[#0B192C] hover:bg-slate-800 text-amber-400 font-display font-bold text-xs cursor-pointer"
-                          >
-                            O‘quv Yilini Saqlash
-                          </button>
-                        </form>
-                      </div>
-
-                      {/* Mavjud Guruhlarni Tahrirlash / O'chirish Jadvali */}
-                      <div className="space-y-3">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-display font-bold text-slate-700 uppercase">
-                            Amaldagi Guruhlar Ro‘yxati (Tahrirlash yoki O‘chirish):
-                          </span>
-                          <button
-                            type="button"
-                            onClick={handleOpenPromoteModal}
-                            className="text-xs font-mono font-bold text-amber-700 hover:underline cursor-pointer"
-                          >
-                            ⚙️ 1-kursdan 2-kursga guruhlarni xaritalab o‘tkazish →
-                          </button>
-                        </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-80 overflow-y-auto pr-1">
-                          {groups.map((grp) => {
-                            const stCount = students.filter((s) => s.group === grp.code).length;
-                            return (
-                              <div
-                                key={grp.code}
-                                className="p-3 rounded-2xl bg-slate-50 border border-slate-200/90 flex items-center justify-between gap-2 text-xs"
-                              >
-                                <div>
-                                  <div className="font-mono font-bold text-[#0B192C]">
-                                    {grp.code}-guruh <span className="text-slate-500 font-normal">({grp.course})</span>
-                                  </div>
-                                  <div className="text-[11px] text-slate-600">{grp.department} • {stCount} o‘quvchi</div>
-                                </div>
-                                <div className="flex items-center gap-1 shrink-0">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleOpenEditGroup(grp)}
-                                    title="Guruh bo'limi yoki raqamini tahrirlash"
-                                    className="btn-apple px-2.5 py-1 bg-white hover:bg-amber-100 text-slate-700 border border-slate-300 text-[11px] font-bold cursor-pointer"
-                                  >
-                                    ✎
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleDeleteGroup(grp)}
-                                    title="Guruhni o'chirish"
-                                    className="btn-apple px-2.5 py-1 bg-red-50 hover:bg-red-600 hover:text-white text-red-700 border border-red-200 text-[11px] font-bold cursor-pointer"
-                                  >
-                                    🗑
-                                  </button>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </div>
-
                     {/* Moderatsiya navbati */}
-                    <div className="glass-apple rounded-3xl p-6 scroll-reveal">
+                    <div className="glass-apple rounded-3xl p-6">
                       <h4 className="font-display font-extrabold text-base text-[#0B192C] mb-4">
                         Tasdiqlash Kutilayotgan Sertifikatlar ({pendingRequests.length})
                       </h4>
@@ -2696,8 +2688,8 @@
                       )}
                     </div>
 
-                    {/* 1-MODUL: O'QUV YILI VA GURUHLAR DINAMIKASI (FAQAT ADMIN PANELDA) */}
-                    <div className="glass-apple rounded-3xl p-6 space-y-5 scroll-reveal">
+                    {/* 1-MODUL: O'QUV YILI VA GURUHLAR BOSHQARUVI (FAQAT ADMIN PANELDA) */}
+                    <div className="glass-apple rounded-3xl p-6 space-y-5">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200">
                         <div>
                           <span className="text-[11px] font-mono text-amber-700 uppercase font-bold block">
@@ -2716,7 +2708,6 @@
                         </button>
                       </div>
 
-                      {/* O'quv yilini tez tanlash va saqlash */}
                       <form onSubmit={handleUpdateAcademicYear} className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
                         <div className="space-y-1">
                           <div className="text-xs font-display font-bold text-[#0B192C]">
@@ -2757,7 +2748,6 @@
                         </div>
                       </form>
 
-                      {/* Mavjud guruhlarni tahrirlash va o'chirish ro'yxati */}
                       <div>
                         <div className="text-xs font-display font-bold text-slate-700 mb-2.5">
                           Mavjud Guruhlar ({groups.length} ta) — Tahrirlash (`✎`) yoki O‘chirish (`🗑`):
@@ -2799,7 +2789,7 @@
                     </div>
 
                     {/* Yangi Guruh Qo'shish & Parolni Yangilash */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 scroll-reveal">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                       <form onSubmit={handleAddGroup} className="glass-apple rounded-3xl p-6 space-y-3">
                         <h4 className="font-display font-extrabold text-base text-[#0B192C]">
                           ➕ Yangi Guruh Qo‘shish
@@ -2867,7 +2857,7 @@
                     </div>
 
                     {/* RBAC Adminlar & Audit Log */}
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 scroll-reveal">
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                       <div className="glass-apple rounded-3xl p-6 space-y-4">
                         <div>
                           <h4 className="font-display font-extrabold text-base text-[#0B192C]">
