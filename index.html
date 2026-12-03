@@ -398,6 +398,8 @@
     }
 
     function App() {
+      const [academicYear, setAcademicYear] = useState(() => loadSavedData('qal_v6_academic_year', '2025–2026'));
+      const [academicYearInput, setAcademicYearInput] = useState(() => loadSavedData('qal_v6_academic_year', '2025–2026'));
       const [groups, setGroups] = useState(() => loadSavedData('qal_v6_groups', INITIAL_GROUPS));
       const [students, setStudents] = useState(() => mergeDuplicateStudentsList(loadSavedData('qal_v6_students', [])));
       const [teachers, setTeachers] = useState(() => loadSavedData('qal_v6_teachers', []));
@@ -433,11 +435,19 @@
       // Parol yangilash
       const [newPasswordInput, setNewPasswordInput] = useState('');
       const [confirmPasswordInput, setConfirmPasswordInput] = useState('');
-
-      // Yangi guruh qo'shish
+      // Yangi guruh qo'shish va tahrirlash
       const [newGroupCode, setNewGroupCode] = useState('');
       const [newGroupCourse, setNewGroupCourse] = useState('1-kurs');
       const [newGroupDept, setNewGroupDept] = useState('Texnika bo‘limi');
+      const [editingGroup, setEditingGroup] = useState(null);
+      const [editGroupCodeInput, setEditGroupCodeInput] = useState('');
+      const [editGroupCourseInput, setEditGroupCourseInput] = useState('1-kurs');
+      const [editGroupDeptInput, setEditGroupDeptInput] = useState('Texnika bo‘limi');
+
+      // Aqlli Kursdan-kursga o'tkazish konstruktori (101..109 -> 201..209)
+      const [isPromoteModalOpen, setIsPromoteModalOpen] = useState(false);
+      const [nextAcademicYearTarget, setNextAcademicYearTarget] = useState('2026–2027');
+      const [promotionGroupMap, setPromotionGroupMap] = useState({});
 
       // O'quvchi va Sertifikat Qo'shish
       const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -563,14 +573,17 @@
             if (selectedStudentModal) setSelectedStudentModal(null);
             if (editingStudent) setEditingStudent(null);
             if (editingCert) setEditingCert(null);
+            if (editingGroup) setEditingGroup(null);
+            if (isPromoteModalOpen) setIsPromoteModalOpen(false);
             if (isFloatingAiOpen) setIsFloatingAiOpen(false);
           }
         };
         window.addEventListener('keydown', handleGlobalKeyDown);
         return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-      }, [isLoginModalOpen, isAddModalOpen, selectedStudentModal, editingStudent, editingCert, isFloatingAiOpen]);
+      }, [isLoginModalOpen, isAddModalOpen, selectedStudentModal, editingStudent, editingCert, editingGroup, isPromoteModalOpen, isFloatingAiOpen]);
 
       // LocalStorage sinxronizatsiyasi
+      useEffect(() => { localStorage.setItem('qal_v6_academic_year', JSON.stringify(academicYear)); }, [academicYear]);
       useEffect(() => { localStorage.setItem('qal_v6_groups', JSON.stringify(groups)); }, [groups]);
       useEffect(() => { localStorage.setItem('qal_v6_students', JSON.stringify(students)); }, [students]);
       useEffect(() => { localStorage.setItem('qal_v6_teachers', JSON.stringify(teachers)); }, [teachers]);
@@ -604,6 +617,10 @@
             if (result.mode === 'supabase' && result.data) {
               setDbSyncMode('supabase');
               const d = result.data;
+              if (typeof d.academicYear === 'string' && d.academicYear.trim()) {
+                setAcademicYear(d.academicYear.trim());
+                setAcademicYearInput(d.academicYear.trim());
+              }
               if (Array.isArray(d.groups) && d.groups.length > 0) setGroups(d.groups);
               if (Array.isArray(d.students)) setStudents(mergeDuplicateStudentsList(d.students));
               if (Array.isArray(d.teachers)) setTeachers(d.teachers);
@@ -641,6 +658,11 @@
           const result = await res.json();
           if (result.mode === 'supabase') {
             setDbSyncMode('supabase');
+            if (typeof result.academicYear === 'string' && result.academicYear.trim()) {
+              setAcademicYear(result.academicYear.trim());
+              setAcademicYearInput(result.academicYear.trim());
+            }
+            if (Array.isArray(result.groups) && result.groups.length > 0) setGroups(result.groups);
             if (Array.isArray(result.students)) setStudents(mergeDuplicateStudentsList(result.students));
             if (Array.isArray(result.pendingRequests)) setPendingRequests(result.pendingRequests);
           }
@@ -1223,6 +1245,7 @@
 
       const handleAddGroup = async (e) => {
         e.preventDefault();
+        if (!currentAdmin) return;
         const cleanCode = newGroupCode.trim();
         if (!cleanCode) return;
         if (groups.some((g) => g.code === cleanCode)) {
@@ -1230,60 +1253,170 @@
           return;
         }
         const newGrpObj = { code: cleanCode, course: newGroupCourse, department: newGroupDept };
-        setGroups((prev) => [...prev, newGrpObj]);
+        const nextGroups = [...groups, newGrpObj].sort((a, b) => a.code.localeCompare(b.code));
+        setGroups(nextGroups);
         await pushAtomicActionToCentralDb({ action: 'add_group', group: newGrpObj });
-        appendAuditLog(`Yangi guruh ochildi: ${cleanCode}-guruh (${newGroupDept})`);
+        appendAuditLog(`Yangi guruh ochildi: ${cleanCode}-guruh (${newGroupCourse}, ${newGroupDept})`);
         setNewGroupCode('');
         showToast(`Yangi ${cleanCode}-guruh (${newGroupDept}) qo‘shildi!`);
       };
 
-      const handlePromoteAcademicYear = async () => {
+      const handleUpdateAcademicYear = async (e) => {
+        e.preventDefault();
+        if (!currentAdmin) return;
+        const cleanYear = academicYearInput.trim();
+        if (!cleanYear) return;
+        setAcademicYear(cleanYear);
+        await pushAtomicActionToCentralDb({ action: 'update_academic_year', academicYear: cleanYear });
+        appendAuditLog(`O‘quv yili yangilandi: ${cleanYear}`);
+        showToast(`Joriy o‘quv yili "${cleanYear}" etib belgilandi!`);
+      };
+
+      const openEditGroupModal = (grp) => {
+        setEditingGroup(grp);
+        setEditGroupCodeInput(grp.code);
+        setEditGroupCourseInput(grp.course);
+        setEditGroupDeptInput(grp.department);
+      };
+
+      const handleSaveEditGroup = async (e) => {
+        e.preventDefault();
+        if (!editingGroup || !editGroupCodeInput.trim()) return;
+        const cleanCode = editGroupCodeInput.trim();
+        if (cleanCode !== editingGroup.code && groups.some((g) => g.code === cleanCode)) {
+          showToast('Bunday guruh raqami allaqachon mavjud!');
+          return;
+        }
+        const updatedGrp = {
+          code: cleanCode,
+          course: editGroupCourseInput,
+          department: editGroupDeptInput
+        };
+        const nextGroups = groups.map((g) => (g.code === editingGroup.code ? updatedGrp : g));
+        const nextStudents = students.map((s) =>
+          s.group === editingGroup.code
+            ? { ...s, group: cleanCode, course: editGroupCourseInput, department: editGroupDeptInput }
+            : s
+        );
+        setGroups(nextGroups);
+        setStudents(nextStudents);
+        await pushAtomicActionToCentralDb({
+          action: 'edit_group',
+          oldCode: editingGroup.code,
+          group: updatedGrp
+        });
+        appendAuditLog(`Guruh tahrirlandi: ${editingGroup.code} → ${cleanCode} (${editGroupDeptInput}, ${editGroupCourseInput})`);
+        setEditingGroup(null);
+        showToast(`${cleanCode}-guruh ma’lumotlari yangilandi!`);
+      };
+
+      const handleDeleteGroup = async (grpCode) => {
+        if (!currentAdmin) return;
+        const hasStudents = students.some((s) => s.group === grpCode);
+        if (hasStudents) {
+          showToast(`${grpCode}-guruhda o‘quvchilar mavjud! Avval ularni boshqa guruhga o‘tkazing.`);
+          return;
+        }
+        const nextGroups = groups.filter((g) => g.code !== grpCode);
+        setGroups(nextGroups);
+        await pushAtomicActionToCentralDb({ action: 'delete_group', code: grpCode });
+        appendAuditLog(`Guruh o‘chirildi: ${grpCode}-guruh`);
+        showToast(`${grpCode}-guruh ro‘yxatdan o‘chirildi.`);
+      };
+
+      // Aqlli Kursdan-kursga o'tkazish oynasini ochish (101..109 -> 201..209)
+      const openSmartPromotionModal = () => {
         if (!currentAdmin || currentAdmin.role === 'Moderator' || currentAdmin.role === 'Bo‘lim Koordinatori') {
           showToast('Yangi o‘quv yiliga ko‘chirish faqat Bosh Admin yoki Direktor ruxsati bilan bajariladi!');
           return;
         }
-        const confirmPromote = window.confirm(
-          "DIQQAT! Yangi o‘quv yiliga o‘tkazish:\n1) 2-kurs (201–208) o‘quvchilari Bitiruvchilar Arxiviga o‘tkaziladi.\n2) 1-kurs (101–109) o‘quvchilari avtomatik 2-kursga (201–209) ko‘chiriladi.\nTasdiqlaysizmi?"
-        );
-        if (!confirmPromote) return;
+        const firstYearGroups = groups.filter((g) => g.course === '1-kurs');
+        const initialMap = {};
+        firstYearGroups.forEach((g) => {
+          const defaultTarget = g.code.startsWith('1') ? '2' + g.code.slice(1) : '2-' + g.code;
+          initialMap[g.code] = {
+            targetCode: defaultTarget,
+            department: g.department
+          };
+        });
+        setPromotionGroupMap(initialMap);
 
-        const yearLabel = new Date().getFullYear() + '-yil Bitiruvchisi';
+        const yearParts = String(academicYear).match(/(\d{4})/g);
+        if (yearParts && yearParts.length >= 2) {
+          const y1 = parseInt(yearParts[0], 10) + 1;
+          const y2 = parseInt(yearParts[1], 10) + 1;
+          setNextAcademicYearTarget(`${y1}–${y2}`);
+        } else {
+          setNextAcademicYearTarget('2026–2027');
+        }
+        setIsPromoteModalOpen(true);
+      };
+
+      const handleExecuteSmartPromotion = async (e) => {
+        e.preventDefault();
+        const yearLabel = `${academicYear} O‘quv Yili Bitiruvchisi`;
         const graduating = rankedStudents
           .filter((s) => s.course === '2-kurs')
           .map((s) => ({ ...s, graduatedYear: yearLabel }));
 
-        let updatedGroups = [...groups];
+        const firstYearGroups = groups.filter((g) => g.course === '1-kurs');
+        const newSecondYearGroups = firstYearGroups.map((g) => {
+          const mapped = promotionGroupMap[g.code] || {
+            targetCode: g.code.startsWith('1') ? '2' + g.code.slice(1) : '2' + g.code,
+            department: g.department
+          };
+          return {
+            code: String(mapped.targetCode || ('2' + g.code.slice(1))).trim(),
+            course: '2-kurs',
+            department: mapped.department || g.department
+          };
+        });
+
+        const updatedGroups = [
+          ...firstYearGroups,
+          ...newSecondYearGroups.filter(
+            (ng, idx, self) => ng.code && self.findIndex((x) => x.code === ng.code) === idx
+          )
+        ];
+
         const promotedStudents = students
           .filter((s) => {
             const g = groups.find((grp) => grp.code === s.group);
-            return g ? g.course === '1-kurs' : s.group.startsWith('1');
+            return g ? g.course === '1-kurs' : String(s.group).startsWith('1');
           })
           .map((s) => {
-            const oldGroup = groups.find((grp) => grp.code === s.group);
-            const suffix = s.group.slice(1);
-            const nextGroupCode = '2' + suffix;
-            if (!updatedGroups.some((g) => g.code === nextGroupCode)) {
-              updatedGroups.push({
-                code: nextGroupCode,
-                course: '2-kurs',
-                department: oldGroup ? oldGroup.department : 'Texnika bo‘limi'
-              });
-            }
-            return { ...s, group: nextGroupCode, course: '2-kurs' };
+            const mapped = promotionGroupMap[s.group];
+            const nextGroupCode = mapped && mapped.targetCode
+              ? String(mapped.targetCode).trim()
+              : ('2' + String(s.group).slice(1));
+            const nextDept = mapped && mapped.department ? mapped.department : s.department;
+            return {
+              ...s,
+              group: nextGroupCode,
+              course: '2-kurs',
+              department: nextDept
+            };
           });
 
+        const cleanNextYear = nextAcademicYearTarget.trim() || '2026–2027';
         const nextGraduates = [...graduating, ...graduatesArchive];
+
+        setAcademicYear(cleanNextYear);
+        setAcademicYearInput(cleanNextYear);
         setGroups(updatedGroups);
         setGraduatesArchive(nextGraduates);
         setStudents(promotedStudents);
+        setIsPromoteModalOpen(false);
+
         await pushAtomicActionToCentralDb({
           action: 'promote_year',
+          academicYear: cleanNextYear,
           groups: updatedGroups,
           graduatesArchive: nextGraduates,
           students: promotedStudents
         });
-        appendAuditLog(`Yangi o‘quv yiliga ko‘chirish bajarildi`);
-        showToast('Yangi o‘quv yiliga o‘tish muvaffaqiyatli bajarildi!');
+        appendAuditLog(`Yangi ${cleanNextYear} o‘quv yiliga o‘tkazish bajarildi (${graduating.length} ta bitiruvchi arxivlandi, ${promotedStudents.length} ta o‘quvchi 2-kursga o‘tdi)`);
+        showToast(`Yangi ${cleanNextYear} o‘quv yiliga o‘tish muvaffaqiyatli bajarildi!`);
       };
 
       // EXCEL (CSV) VA JSON ZAXIRA
@@ -1316,8 +1449,9 @@
 
       const handleBackupJson = () => {
         const backupPayload = {
-          version: '8.2',
+          version: '8.3',
           exportedAt: new Date().toISOString(),
+          academicYear,
           groups,
           students,
           teachers,
@@ -1344,12 +1478,17 @@
             if (Array.isArray(parsed.students)) {
               const mergedSt = mergeDuplicateStudentsList(parsed.students);
               setStudents(mergedSt);
+              if (typeof parsed.academicYear === 'string' && parsed.academicYear.trim()) {
+                setAcademicYear(parsed.academicYear.trim());
+                setAcademicYearInput(parsed.academicYear.trim());
+              }
               if (Array.isArray(parsed.groups)) setGroups(parsed.groups);
               if (Array.isArray(parsed.teachers)) setTeachers(parsed.teachers);
               if (Array.isArray(parsed.archivedTeachers)) setArchivedTeachers(parsed.archivedTeachers);
               if (Array.isArray(parsed.graduatesArchive)) setGraduatesArchive(parsed.graduatesArchive);
               await pushAtomicActionToCentralDb({
                 action: 'restore_backup',
+                academicYear: typeof parsed.academicYear === 'string' ? parsed.academicYear.trim() : academicYear,
                 groups: Array.isArray(parsed.groups) ? parsed.groups : groups,
                 students: mergedSt,
                 teachers: Array.isArray(parsed.teachers) ? parsed.teachers : teachers,
@@ -1591,9 +1730,9 @@
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
                 <div className="lg:col-span-7 space-y-3 glass-hero p-6 sm:p-7 rounded-3xl">
                   <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#0B192C] text-amber-400 text-[11px] font-mono font-semibold shadow-sm">
-                    <span>2025–2026 O‘QUV YILI</span>
+                    <span>{academicYear} O‘QUV YILI</span>
                     <span>•</span>
-                    <span>101–109 VA 201–208 GURUHLAR</span>
+                    <span>{groups.length} TA RASMIY GURUH</span>
                   </div>
                   <h2 className="text-2xl sm:text-3xl lg:text-4xl font-display font-extrabold tracking-tight leading-tight text-[#0B192C]">
                     O‘quvchilar Sertifikatlari va Reyting Platformasi
@@ -2384,16 +2523,16 @@
                     {/* Admin Boshqaruv va Eksport Paneli */}
                     <div className="bg-[#0B192C] text-white p-6 rounded-3xl flex flex-wrap items-center justify-between gap-4 shadow-lg scroll-reveal">
                       <div>
-                        <span className="text-[11px] font-mono text-amber-400 uppercase">FAOL ADMINISTRATOR • SERVER TASDIQLANGAN</span>
+                        <span className="text-[11px] font-mono text-amber-400 uppercase">FAOL ADMINISTRATOR • {academicYear} O‘QUV YILI</span>
                         <h3 className="text-xl font-display font-extrabold mt-0.5">{currentAdmin.fullName}</h3>
                         <p className="text-xs text-slate-300 mt-0.5">Rol: {currentAdmin.role || 'Super Admin'}</p>
                       </div>
                       <div className="flex flex-wrap gap-2.5">
                         <button
-                          onClick={handlePromoteAcademicYear}
+                          onClick={openSmartPromotionModal}
                           className="btn-apple px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-display font-bold text-xs rounded-full cursor-pointer"
                         >
-                          🔄 Yangi O‘quv Yiliga O‘tkazish (1-kurs → 2-kurs)
+                          🔄 Kursdan-Kursga O‘tkazish Konstruktori (1-kurs → 2-kurs)
                         </button>
                         <button
                           onClick={handleExportCsv}
@@ -2411,6 +2550,106 @@
                           📂 Bazani Tiklash
                           <input type="file" accept=".json" onChange={handleRestoreJson} className="hidden" />
                         </label>
+                      </div>
+                    </div>
+
+                    {/* 1-QADAM: O'QUV YILINI BOSHQARISH VA GURUHLAR KONSTRUKTORI (FAQAT ADMIN PANELDA) */}
+                    <div className="glass-apple rounded-3xl p-6 space-y-5 scroll-reveal">
+                      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-200/80">
+                        <div>
+                          <span className="text-[11px] font-mono text-amber-700 uppercase font-bold block">
+                            1-MODUL • O‘QUV YILI VA GURUHLAR DINAMIKASI (FAQAT ADMIN UCHUN)
+                          </span>
+                          <h4 className="font-display font-extrabold text-lg text-[#0B192C]">
+                            O‘quv Yili ({academicYear}) va Guruhlar Boshqaruvi ({groups.length} ta guruh)
+                          </h4>
+                          <p className="text-xs text-slate-600 mt-0.5">
+                            O‘quv yilini yangilash, yangi guruhlar qo‘shish yoki mavjud guruhlar bo‘limini (masalan, 105–106 Moliya → 205–206 Moliya) o‘zgartirish barcha qurilmalarda sinxronlanadi.
+                          </p>
+                        </div>
+
+                        {/* O'quv yilini tezkor tanlash yoki qo'lda kiritish */}
+                        <form onSubmit={handleSaveAcademicYear} className="flex flex-wrap items-center gap-2">
+                          <select
+                            value={['2025–2026', '2026–2027', '2027–2028', '2028–2029'].includes(academicYearInput) ? academicYearInput : 'custom'}
+                            onChange={(e) => {
+                              if (e.target.value !== 'custom') setAcademicYearInput(e.target.value);
+                            }}
+                            className="input-apple px-3.5 py-2 text-xs font-mono font-bold text-[#0B192C]"
+                          >
+                            <option value="2025–2026">2025–2026 o‘quv yili</option>
+                            <option value="2026–2027">2026–2027 o‘quv yili</option>
+                            <option value="2027–2028">2027–2028 o‘quv yili</option>
+                            <option value="2028–2029">2028–2029 o‘quv yili</option>
+                            <option value="custom">Boshqa yil...</option>
+                          </select>
+                          <input
+                            type="text"
+                            value={academicYearInput}
+                            onChange={(e) => setAcademicYearInput(e.target.value)}
+                            placeholder="Masalan: 2026–2027"
+                            className="input-apple w-32 px-3 py-2 text-xs font-mono font-bold"
+                            required
+                          />
+                          <button
+                            type="submit"
+                            className="btn-apple px-4 py-2 bg-[#0B192C] hover:bg-slate-800 text-amber-400 font-display font-bold text-xs cursor-pointer"
+                          >
+                            O‘quv Yilini Saqlash
+                          </button>
+                        </form>
+                      </div>
+
+                      {/* Mavjud Guruhlarni Tahrirlash / O'chirish Jadvali */}
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-display font-bold text-slate-700 uppercase">
+                            Amaldagi Guruhlar Ro‘yxati (Tahrirlash yoki O‘chirish):
+                          </span>
+                          <button
+                            type="button"
+                            onClick={handleOpenPromoteModal}
+                            className="text-xs font-mono font-bold text-amber-700 hover:underline cursor-pointer"
+                          >
+                            ⚙️ 1-kursdan 2-kursga guruhlarni xaritalab o‘tkazish →
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-80 overflow-y-auto pr-1">
+                          {groups.map((grp) => {
+                            const stCount = students.filter((s) => s.group === grp.code).length;
+                            return (
+                              <div
+                                key={grp.code}
+                                className="p-3 rounded-2xl bg-slate-50 border border-slate-200/90 flex items-center justify-between gap-2 text-xs"
+                              >
+                                <div>
+                                  <div className="font-mono font-bold text-[#0B192C]">
+                                    {grp.code}-guruh <span className="text-slate-500 font-normal">({grp.course})</span>
+                                  </div>
+                                  <div className="text-[11px] text-slate-600">{grp.department} • {stCount} o‘quvchi</div>
+                                </div>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenEditGroup(grp)}
+                                    title="Guruh bo'limi yoki raqamini tahrirlash"
+                                    className="btn-apple px-2.5 py-1 bg-white hover:bg-amber-100 text-slate-700 border border-slate-300 text-[11px] font-bold cursor-pointer"
+                                  >
+                                    ✎
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteGroup(grp)}
+                                    title="Guruhni o'chirish"
+                                    className="btn-apple px-2.5 py-1 bg-red-50 hover:bg-red-600 hover:text-white text-red-700 border border-red-200 text-[11px] font-bold cursor-pointer"
+                                  >
+                                    🗑
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
                       </div>
                     </div>
 
@@ -2455,6 +2694,108 @@
                           ))}
                         </div>
                       )}
+                    </div>
+
+                    {/* 1-MODUL: O'QUV YILI VA GURUHLAR DINAMIKASI (FAQAT ADMIN PANELDA) */}
+                    <div className="glass-apple rounded-3xl p-6 space-y-5 scroll-reveal">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200">
+                        <div>
+                          <span className="text-[11px] font-mono text-amber-700 uppercase font-bold block">
+                            1-MODUL • O‘QUV YILI VA GURUHLAR BOSHQARUVI (FAQAT ADMIN UCHUN)
+                          </span>
+                          <h4 className="font-display font-extrabold text-base text-[#0B192C]">
+                            O‘quv Yilini Yangilash (`2025–2026`, `2026–2027`, `2027–2028`) va Guruhlar Tahriri
+                          </h4>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={openSmartPromotionModal}
+                          className="btn-apple px-4 py-2 bg-[#0B192C] text-amber-400 text-xs font-display font-bold cursor-pointer"
+                        >
+                          ⚙️ 1-kurs → 2-kurs Guruhlar Xaritasi
+                        </button>
+                      </div>
+
+                      {/* O'quv yilini tez tanlash va saqlash */}
+                      <form onSubmit={handleUpdateAcademicYear} className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                        <div className="space-y-1">
+                          <div className="text-xs font-display font-bold text-[#0B192C]">
+                            Joriy faol o‘quv yili: <span className="text-amber-700 font-mono">{academicYear}</span>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {['2025–2026', '2026–2027', '2027–2028', '2028–2029'].map((yr) => (
+                              <button
+                                key={yr}
+                                type="button"
+                                onClick={() => setAcademicYearInput(yr)}
+                                className={`px-3 py-1 rounded-full text-[11px] font-mono font-bold border cursor-pointer ${
+                                  academicYearInput === yr
+                                    ? 'bg-[#0B192C] text-amber-400 border-[#0B192C]'
+                                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                                }`}
+                              >
+                                {yr}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={academicYearInput}
+                            onChange={(e) => setAcademicYearInput(e.target.value)}
+                            placeholder="Masalan: 2026–2027"
+                            className="input-apple px-3.5 py-2 text-xs font-mono w-36"
+                            required
+                          />
+                          <button
+                            type="submit"
+                            className="btn-apple px-4 py-2 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-display font-bold cursor-pointer"
+                          >
+                            O‘quv Yilini Saqlash
+                          </button>
+                        </div>
+                      </form>
+
+                      {/* Mavjud guruhlarni tahrirlash va o'chirish ro'yxati */}
+                      <div>
+                        <div className="text-xs font-display font-bold text-slate-700 mb-2.5">
+                          Mavjud Guruhlar ({groups.length} ta) — Tahrirlash (`✎`) yoki O‘chirish (`🗑`):
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-72 overflow-y-auto pr-1">
+                          {groups.map((grp) => (
+                            <div
+                              key={grp.code}
+                              className="p-3 rounded-2xl bg-white border border-slate-200 flex items-center justify-between gap-2 text-xs"
+                            >
+                              <div>
+                                <div className="font-mono font-bold text-[#0B192C]">
+                                  {grp.code}-guruh <span className="text-amber-700">({grp.course})</span>
+                                </div>
+                                <div className="text-[11px] text-slate-600">{grp.department}</div>
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditGroupModal(grp)}
+                                  className="btn-apple px-2.5 py-1 bg-slate-100 hover:bg-amber-100 text-slate-800 rounded-full text-[11px] font-bold cursor-pointer"
+                                  title="Guruhni tahrirlash"
+                                >
+                                  ✎
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteGroup(grp.code)}
+                                  className="btn-apple px-2.5 py-1 bg-red-50 hover:bg-red-600 hover:text-white text-red-700 rounded-full text-[11px] font-bold cursor-pointer"
+                                  title="Guruhni o'chirish"
+                                >
+                                  🗑
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
                     </div>
 
                     {/* Yangi Guruh Qo'shish & Parolni Yangilash */}
@@ -3044,6 +3385,185 @@
                       Yangilash
                     </button>
                     <button type="button" onClick={() => setEditingCert(null)} className="btn-apple px-5 py-3 bg-slate-100 text-slate-700 rounded-full font-display font-bold cursor-pointer">
+                      Bekor qilish
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
+
+          {/* MODAL 6: GURUHNI TAHRIRLASH (FAQAT ADMIN UCHUN) */}
+          {editingGroup && (
+            <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-950/55 flex items-center justify-center p-4">
+              <div className="glass-modal rounded-3xl max-w-md w-full overflow-hidden">
+                <div className="bg-[#0B192C] text-white px-6 py-4 flex items-center justify-between">
+                  <span className="font-display font-bold text-base">
+                    {editingGroup.code}-Guruhni Tahrirlash
+                  </span>
+                  <button onClick={() => setEditingGroup(null)} className="text-slate-400 hover:text-white cursor-pointer">✕</button>
+                </div>
+                <form onSubmit={handleSaveEditGroup} className="p-6 space-y-4 text-xs">
+                  <div>
+                    <label className="block font-display font-bold text-slate-700 mb-1">Guruh raqami:</label>
+                    <input
+                      type="text"
+                      value={editGroupCodeInput}
+                      onChange={(e) => setEditGroupCodeInput(e.target.value)}
+                      className="input-apple w-full px-4 py-2.5 font-mono"
+                      required
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block font-display font-bold text-slate-700 mb-1">Kursi:</label>
+                      <select
+                        value={editGroupCourseInput}
+                        onChange={(e) => setEditGroupCourseInput(e.target.value)}
+                        className="input-apple w-full px-3 py-2.5"
+                      >
+                        <option value="1-kurs">1-kurs</option>
+                        <option value="2-kurs">2-kurs</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-display font-bold text-slate-700 mb-1">Bo‘limi:</label>
+                      <select
+                        value={editGroupDeptInput}
+                        onChange={(e) => setEditGroupDeptInput(e.target.value)}
+                        className="input-apple w-full px-3 py-2.5"
+                      >
+                        {DEPARTMENTS.map((d) => <option key={d} value={d}>{d}</option>)}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <button type="submit" className="btn-apple flex-1 py-3 bg-[#0B192C] text-amber-400 rounded-full font-display font-bold cursor-pointer">
+                      Saqlash
+                    </button>
+                    <button type="button" onClick={() => setEditingGroup(null)} className="btn-apple px-5 py-3 bg-slate-100 text-slate-700 rounded-full font-display font-bold cursor-pointer">
+                      Bekor qilish
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
+
+          {/* MODAL 7: AQLLI KURSDAN-KURSGA O'TKAZISH KONSTRUKTORI (101..109 -> 201..209) */}
+          {isPromoteModalOpen && (
+            <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4 overflow-y-auto">
+              <div className="glass-modal rounded-3xl max-w-2xl w-full overflow-hidden my-8">
+                <div className="bg-[#0B192C] text-white px-6 py-4 flex items-center justify-between">
+                  <div>
+                    <span className="text-[10px] font-mono text-amber-400 uppercase block">
+                      YANGI O‘QUV YILIGA AQLLI KO‘CHIRISH KONSTRUKTORI
+                    </span>
+                    <span className="font-display font-bold text-base">
+                      2-Kurslarni Bitirtirish va 1-Kurslarni 2-Kursga O‘tkazish
+                    </span>
+                  </div>
+                  <button onClick={() => setIsPromoteModalOpen(false)} className="text-slate-400 hover:text-white cursor-pointer">✕</button>
+                </div>
+
+                <form onSubmit={handleExecuteSmartPromotion} className="p-6 space-y-4 text-xs">
+                  <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 space-y-1">
+                    <div className="font-display font-bold">Jarayon qanday ishlaydi?</div>
+                    <p className="text-[11px] leading-relaxed">
+                      1) Joriy <strong>2-kurs</strong> o‘quvchilari <strong>"{academicYear} O‘quv Yili Bitiruvchisi"</strong> sifatida Bitiruvchilar Arxiviga saqlanadi.<br />
+                      2) Quyidagi <strong>1-kurs</strong> guruhlarining har biri o‘z bo‘limini saqlagan holda siz ko‘rsatgan <strong>2-kurs</strong> guruh raqamiga (`105 → 205`, `106 → 206` va h.k.) o‘tadi!
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3.5 rounded-2xl bg-slate-100 border border-slate-200">
+                    <label className="font-display font-bold text-[#0B192C]">
+                      Yangi boshlanayotgan o‘quv yili:
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      {['2026–2027', '2027–2028', '2028–2029'].map((yr) => (
+                        <button
+                          key={yr}
+                          type="button"
+                          onClick={() => setNextAcademicYearTarget(yr)}
+                          className={`px-3 py-1 rounded-full font-mono font-bold text-[11px] border cursor-pointer ${
+                            nextAcademicYearTarget === yr
+                              ? 'bg-[#0B192C] text-amber-400 border-[#0B192C]'
+                              : 'bg-white text-slate-700 border-slate-300'
+                          }`}
+                        >
+                          {yr}
+                        </button>
+                      ))}
+                      <input
+                        type="text"
+                        value={nextAcademicYearTarget}
+                        onChange={(e) => setNextAcademicYearTarget(e.target.value)}
+                        className="input-apple px-3 py-1.5 font-mono text-xs w-28"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                    <div className="font-display font-bold text-slate-700">
+                      1-Kurs Guruhlarining 2-Kursga O‘tish Xaritasi (Xohlasangiz raqam yoki bo‘limni o‘zgartiring):
+                    </div>
+                    {groups.filter((g) => g.course === '1-kurs').map((g) => {
+                      const mapItem = promotionGroupMap[g.code] || {
+                        targetCode: '2' + g.code.slice(1),
+                        department: g.department
+                      };
+                      return (
+                        <div key={g.code} className="p-3 rounded-2xl bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-12 items-center gap-2">
+                          <div className="sm:col-span-4 font-mono font-bold text-[#0B192C]">
+                            {g.code}-guruh (1-kurs) →
+                          </div>
+                          <div className="sm:col-span-3">
+                            <input
+                              type="text"
+                              value={mapItem.targetCode}
+                              onChange={(e) =>
+                                setPromotionGroupMap((prev) => ({
+                                  ...prev,
+                                  [g.code]: { ...mapItem, targetCode: e.target.value }
+                                }))
+                              }
+                              className="input-apple w-full px-3 py-1.5 font-mono font-bold text-xs"
+                              placeholder="201"
+                              required
+                            />
+                          </div>
+                          <div className="sm:col-span-5">
+                            <select
+                              value={mapItem.department}
+                              onChange={(e) =>
+                                setPromotionGroupMap((prev) => ({
+                                  ...prev,
+                                  [g.code]: { ...mapItem, department: e.target.value }
+                                }))
+                              }
+                              className="input-apple w-full px-3 py-1.5 text-xs"
+                            >
+                              {DEPARTMENTS.map((d) => <option key={d} value={d}>{d}</option>)}
+                            </select>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex gap-2 pt-2">
+                    <button
+                      type="submit"
+                      className="btn-apple flex-1 py-3.5 bg-emerald-700 hover:bg-emerald-600 text-white rounded-full font-display font-bold uppercase tracking-wider cursor-pointer"
+                    >
+                      ✓ Tasdiqlash va {nextAcademicYearTarget} O‘quv Yiliga O‘tkazish
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsPromoteModalOpen(false)}
+                      className="btn-apple px-5 py-3.5 bg-slate-100 text-slate-700 rounded-full font-display font-bold cursor-pointer"
+                    >
                       Bekor qilish
                     </button>
                   </div>
