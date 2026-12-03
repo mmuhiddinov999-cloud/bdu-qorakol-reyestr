@@ -745,14 +745,26 @@
       }, [students, groups]);
 
       const filteredStudents = useMemo(() => {
+        const rawQ = searchQuery.toLowerCase().trim();
+        const normQ = normalizeFullName(searchQuery);
         return rankedStudents.filter((st) => {
-          const q = searchQuery.toLowerCase().trim();
           const matchSearch =
-            !q ||
-            st.name.toLowerCase().includes(q) ||
-            st.group.toLowerCase().includes(q) ||
-            st.id.toLowerCase().includes(q) ||
-            (st.certificates || []).some((c) => c.title.toLowerCase().includes(q));
+            !rawQ ||
+            st.name.toLowerCase().includes(rawQ) ||
+            normalizeFullName(st.name).includes(normQ) ||
+            st.group.toLowerCase().includes(rawQ) ||
+            st.id.toLowerCase().includes(rawQ) ||
+            (st.department || '').toLowerCase().includes(rawQ) ||
+            (st.course || '').toLowerCase().includes(rawQ) ||
+            (st.certificates || []).some(
+              (c) =>
+                (c.title || '').toLowerCase().includes(rawQ) ||
+                String(c.verifyCode || '').toLowerCase().includes(rawQ) ||
+                (c.teacherName || '').toLowerCase().includes(rawQ) ||
+                normalizeFullName(c.teacherName || '').includes(normQ) ||
+                (c.category || '').toLowerCase().includes(rawQ) ||
+                (c.code || '').toLowerCase().includes(rawQ)
+            );
           const matchDept = selectedDepartment === 'Barchasi' || st.department === selectedDepartment;
           const matchCourse = selectedCourse === 'Barchasi' || st.course === selectedCourse;
           const matchGroup = selectedGroup === 'Barchasi' || st.group === selectedGroup;
@@ -765,13 +777,19 @@
           const grpStudents = rankedStudents.filter((s) => s.group === g.code);
           const totalPoints = grpStudents.reduce((sum, s) => sum + s.totalPoints, 0);
           const certsCount = grpStudents.reduce((sum, s) => sum + (s.certificates ? s.certificates.length : 0), 0);
+          const avgPoints = grpStudents.length > 0 ? Math.round(totalPoints / grpStudents.length) : 0;
+          const avgCerts = grpStudents.length > 0 ? (certsCount / grpStudents.length).toFixed(1) : '0.0';
           const topStudent = grpStudents[0] ? grpStudents[0].name : 'Hali kiritilmagan';
+          const topStudentPoints = grpStudents[0] ? grpStudents[0].totalPoints : 0;
           return {
             ...g,
             studentsCount: grpStudents.length,
             certsCount,
             totalPoints,
-            topStudent
+            avgPoints,
+            avgCerts,
+            topStudent,
+            topStudentPoints
           };
         }).sort((a, b) => b.totalPoints - a.totalPoints || a.code.localeCompare(b.code));
       }, [groups, rankedStudents]);
@@ -1568,12 +1586,21 @@
         e.preventDefault();
         const q = verifyLookup.trim().toUpperCase();
         if (!q) return;
-        const foundStudent = rankedStudents.find(
-          (st) =>
-            st.id.toUpperCase() === q ||
-            (st.certificates || []).some((c) => String(c.verifyCode).toUpperCase() === q)
+        let matchedCert = null;
+        const foundStudent = rankedStudents.find((st) => {
+          if (st.id.toUpperCase() === q) return true;
+          const cert = (st.certificates || []).find((c) => String(c.verifyCode || '').toUpperCase() === q);
+          if (cert) {
+            matchedCert = cert;
+            return true;
+          }
+          return false;
+        });
+        setVerifyResult(
+          foundStudent
+            ? { found: true, student: foundStudent, matchedCert }
+            : { found: false }
         );
-        setVerifyResult(foundStudent ? { found: true, student: foundStudent } : { found: false });
       };
 
       // 2-QADAM: QAL-AI KUCHAYTIRILGAN INTELLEKTUAL BAZASI VA MAXFIYLIK QALQONI
@@ -1877,16 +1904,30 @@
                   {verifyResult && (
                     <div className="mt-3 p-3.5 rounded-2xl bg-white/90 border border-white text-xs">
                       {verifyResult.found ? (
-                        <div className="space-y-1">
+                        <div className="space-y-1.5">
                           <div className="flex justify-between text-emerald-700 font-mono font-bold">
-                            <span>✓ TASDIQLANGAN</span>
+                            <span>✓ TASDIQLANGAN HUJJAT</span>
                             <span>#{verifyResult.student.rank}-O‘RIN</span>
                           </div>
                           <div className="font-display font-bold text-[#0B192C] text-sm">
                             {verifyResult.student.name} ({verifyResult.student.group}-guruh)
                           </div>
-                          <div className="text-slate-600">
-                            Bo‘lim: {verifyResult.student.department} • Jami: <strong className="text-amber-700">{verifyResult.student.totalPoints} ball</strong>
+                          {verifyResult.matchedCert && (
+                            <div className="px-2.5 py-1 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 font-medium">
+                              Sertifikat: <strong>{verifyResult.matchedCert.title}</strong> (+{verifyResult.matchedCert.points} ball)
+                            </div>
+                          )}
+                          <div className="flex items-center justify-between pt-1">
+                            <span className="text-slate-600">
+                              Jami: <strong className="text-amber-700">{verifyResult.student.totalPoints} ball</strong>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedStudentModal(verifyResult.student)}
+                              className="btn-apple px-3 py-1 bg-[#0B192C] text-amber-400 text-[11px] font-display font-bold cursor-pointer"
+                            >
+                              Ob’ektivkani Ochish →
+                            </button>
                           </div>
                         </div>
                       ) : (
@@ -1958,14 +1999,24 @@
                     </button>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
-                    <div className="lg:col-span-4">
+                    <div className="lg:col-span-4 relative">
                       <input
                         type="text"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="F.I.Sh., guruh (101, 201) yoki sertifikat..."
-                        className="input-apple w-full px-4 py-2.5 text-sm"
+                        placeholder="F.I.Sh., ID, guruh, fan, kod yoki ustoz ismi..."
+                        className="input-apple w-full px-4 py-2.5 pr-9 text-sm"
                       />
+                      {searchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setSearchQuery('')}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#0B192C] font-bold text-xs cursor-pointer"
+                          title="Qidiruvni tozalash"
+                        >
+                          ✕
+                        </button>
+                      )}
                     </div>
                     <div className="lg:col-span-3">
                       <select
@@ -2323,22 +2374,38 @@
                             <span className="px-3 py-1 rounded-full bg-[#0B192C] text-amber-400 font-mono font-bold text-xs">
                               {g.code}-GURUH • {g.course}
                             </span>
-                            <span className="text-xs font-mono text-slate-600">#{idx + 1}</span>
+                            <span className="px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-xs font-mono font-bold text-slate-700">
+                              #{idx + 1}-o‘rin
+                            </span>
                           </div>
                           <h4 className="font-display font-bold text-base text-[#0B192C] mt-1">{g.department}</h4>
+                          <div className="mt-2.5 px-3 py-2 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs flex items-center justify-between gap-2">
+                            <span className="text-slate-600 truncate">
+                              🏆 Yetakchi: <strong className="text-[#0B192C]">{g.topStudent}</strong>
+                            </span>
+                            {g.topStudentPoints > 0 && (
+                              <span className="font-mono font-bold text-amber-700 shrink-0">
+                                {g.topStudentPoints} b.
+                              </span>
+                            )}
+                          </div>
                         </div>
 
-                        <div className="mt-4 pt-3 border-t border-slate-200/70 grid grid-cols-3 gap-2 text-center font-mono">
+                        <div className="mt-4 pt-3 border-t border-slate-200/70 grid grid-cols-4 gap-1.5 text-center font-mono">
                           <div className="p-2 rounded-xl bg-slate-50 border border-slate-200/80">
-                            <span className="text-[10px] text-slate-500 block">O‘QUVCHI</span>
-                            <strong className="text-xs text-[#0B192C]">{g.studentsCount} ta</strong>
+                            <span className="text-[9px] text-slate-500 block">O‘QUVCHI</span>
+                            <strong className="text-xs text-[#0B192C]">{g.studentsCount}</strong>
                           </div>
                           <div className="p-2 rounded-xl bg-slate-50 border border-slate-200/80">
-                            <span className="text-[10px] text-slate-500 block">SERTIFIKAT</span>
-                            <strong className="text-xs text-[#0B192C]">{g.certsCount} ta</strong>
+                            <span className="text-[9px] text-slate-500 block">SERTIFIKAT</span>
+                            <strong className="text-xs text-[#0B192C]">{g.certsCount}</strong>
+                          </div>
+                          <div className="p-2 rounded-xl bg-slate-50 border border-slate-200/80">
+                            <span className="text-[9px] text-slate-500 block">O‘RTACHA</span>
+                            <strong className="text-xs text-emerald-700">{g.avgPoints}</strong>
                           </div>
                           <div className="p-2 rounded-xl bg-amber-50 border border-amber-200">
-                            <span className="text-[10px] text-amber-800 block">JAMI BALL</span>
+                            <span className="text-[9px] text-amber-800 block">JAMI BALL</span>
                             <strong className="text-xs text-amber-700">{g.totalPoints}</strong>
                           </div>
                         </div>
