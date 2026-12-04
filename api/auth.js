@@ -130,6 +130,37 @@ async function supabaseUpsertKey(supaUrl, supaKey, keyName, valueObj) {
   }
 }
 
+async function supabaseDeleteKey(supaUrl, supaKey, keyName) {
+  if (!supaUrl || !supaKey) return false;
+  try {
+    const r = await fetch(
+      `${supaUrl.replace(/\/$/, '')}/rest/v1/${KV_TABLE}?key=eq.${encodeURIComponent(keyName)}`,
+      {
+        method: 'DELETE',
+        headers: {
+          apikey: supaKey,
+          Authorization: `Bearer ${supaKey}`,
+          'Content-Type': 'application/json'
+        }
+      }
+    );
+    return r.ok;
+  } catch (e) {
+    return false;
+  }
+}
+
+function isSuperAdminSession(session) {
+  if (!session || !session.admin) return false;
+  const role = String(session.admin.role || '');
+  return (
+    session.admin.id === 'ADM-01' ||
+    role === 'Super Admin' ||
+    role === 'Bosh Administrator' ||
+    role === 'Tizim Muallifi va Bosh Administrator'
+  );
+}
+
 module.exports = async function handler(req, res) {
   const cookies = parseCookies(req.headers.cookie);
   const rawToken = cookies.qal_admin_session || cookies.qal_session;
@@ -200,12 +231,19 @@ module.exports = async function handler(req, res) {
       return res.status(200).json({ success: true, updated: true });
     }
 
-    // C) YANGI ADMIN QO'SHISH (add_admin)
+    // C) YANGI ADMIN QO'SHISH (add_admin — FAQAT SUPER ADMIN UCHUN)
     if (action === 'add_admin') {
       const session = verifyToken(rawToken);
       if (!session || !session.admin) {
         return res.status(401).json({ success: false, error: 'Ruxsat yo‘q. Admin sifatida kiring.' });
       }
+      if (!isSuperAdminSession(session)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Yangi admin qo‘shish huquqi faqat Bosh Administratorga (Super Admin) tegishli!'
+        });
+      }
+
       const fullName = String(body.fullName || '').trim();
       const newLogin = String(body.login || '').trim().toLowerCase();
       const newPassword = String(body.password || '').trim();
@@ -217,6 +255,15 @@ module.exports = async function handler(req, res) {
           error: 'F.I.Sh., login va kamida 8 belgili parol kiritilishi shart!'
         });
       }
+
+      const envAdminLogin = String(process.env.ADMIN_LOGIN || 'm.muxiddinov').trim().toLowerCase();
+      if (newLogin === envAdminLogin || newLogin === 'm.muxiddinov' || newLogin === 'admin') {
+        return res.status(400).json({
+          success: false,
+          error: 'Asosiy Super Admin loginini qayta ishlatish mumkin emas. Boshqa login tanlang!'
+        });
+      }
+
       if (!supaUrl || !supaKey) {
         return res.status(400).json({ success: false, error: 'Supabase bazasi ulanmagan.' });
       }
@@ -240,13 +287,19 @@ module.exports = async function handler(req, res) {
             }
           ];
       const newAdminEntry = {
-        id: 'ADM-' + Date.now(),
+        id: 'ADM-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5).toUpperCase(),
         fullName,
+        login: newLogin,
         role,
         status: 'Faol'
       };
       const updatedAdmins = [
-        ...existingAdmins.filter((a) => a.fullName.toLowerCase() !== fullName.toLowerCase()),
+        ...existingAdmins.filter(
+          (a) =>
+            a.id === 'ADM-01' ||
+            (a.fullName.toLowerCase() !== fullName.toLowerCase() &&
+              String(a.login || '').toLowerCase() !== newLogin)
+        ),
         newAdminEntry
       ];
       await supabaseUpsertKey(supaUrl, supaKey, MAIN_KEY, {
@@ -254,7 +307,50 @@ module.exports = async function handler(req, res) {
         admins: updatedAdmins
       });
 
-      return res.status(200).json({ success: true, admins: updatedAdmins });
+      const safeAdmins = updatedAdmins.map(({ passwordHash, salt, login, ...pub }) => pub);
+      return res.status(200).json({ success: true, admins: safeAdmins });
+    }
+
+    // C-2) ADMINNI O'CHIRISH (delete_admin — FAQAT SUPER ADMIN UCHUN)
+    if (action === 'delete_admin') {
+      const session = verifyToken(rawToken);
+      if (!session || !session.admin) {
+        return res.status(401).json({ success: false, error: 'Ruxsat yo‘q. Admin sifatida kiring.' });
+      }
+      if (!isSuperAdminSession(session)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Adminni o‘chirish huquqi faqat Bosh Administratorga (Super Admin) tegishli!'
+        });
+      }
+
+      const targetId = String(body.adminId || '').trim();
+      if (!targetId || targetId === 'ADM-01') {
+        return res.status(400).json({
+          success: false,
+          error: 'Tizim Muallifi va Bosh Administrator profilini o‘chirish mumkin emas!'
+        });
+      }
+      if (!supaUrl || !supaKey) {
+        return res.status(400).json({ success: false, error: 'Supabase bazasi ulanmagan.' });
+      }
+
+      const mainState = (await supabaseGetKey(supaUrl, supaKey, MAIN_KEY)) || {};
+      const existingAdmins = Array.isArray(mainState.admins) ? mainState.admins : [];
+      const targetAdmin = existingAdmins.find((a) => a.id === targetId);
+
+      if (targetAdmin && targetAdmin.login) {
+        await supabaseDeleteKey(supaUrl, supaKey, `admin_pwd_${String(targetAdmin.login).toLowerCase()}`);
+      }
+
+      const updatedAdmins = existingAdmins.filter((a) => a.id !== targetId || a.id === 'ADM-01');
+      await supabaseUpsertKey(supaUrl, supaKey, MAIN_KEY, {
+        ...mainState,
+        admins: updatedAdmins
+      });
+
+      const safeAdmins = updatedAdmins.map(({ passwordHash, salt, login, ...pub }) => pub);
+      return res.status(200).json({ success: true, admins: safeAdmins });
     }
 
     // D) LOGIN (Tizimga kirish)
