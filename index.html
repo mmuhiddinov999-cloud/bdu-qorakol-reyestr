@@ -507,6 +507,7 @@
       const [newTeacherName, setNewTeacherName] = useState('');
       const [newTeacherDept, setNewTeacherDept] = useState('Texnika bo‘limi');
       const [newTeacherSubject, setNewTeacherSubject] = useState('');
+      const [newTeacherPersonalCert, setNewTeacherPersonalCert] = useState('');
 
       // Ma'lumotnoma va Tahrirlash modallari
       const [selectedStudentModal, setSelectedStudentModal] = useState(null);
@@ -536,6 +537,12 @@
 
       const [toast, setToast] = useState(null);
       const [dbSyncMode, setDbSyncMode] = useState('checking');
+      const [isRefreshingDb, setIsRefreshingDb] = useState(false);
+      const [confirmDeleteKey, setConfirmDeleteKey] = useState(null);
+
+      const aiChatContainerRef = useRef(null);
+      const floatingAiContainerRef = useRef(null);
+      const qrVerifiedOnceRef = useRef(false);
 
       // Hero Vanta.js NET 3D Ref (Pastga skroll qilganda o'chib, tepaga chiqqanda yonadigan tizim)
       const heroRef = useRef(null);
@@ -608,6 +615,27 @@
         setTimeout(() => setToast(null), 4000);
       };
 
+      const isSuperAdminUser = useMemo(() => {
+        if (!currentAdmin) return false;
+        const role = String(currentAdmin.role || '');
+        return (
+          currentAdmin.id === 'ADM-01' ||
+          role === 'Super Admin' ||
+          role === 'Bosh Administrator' ||
+          role === 'Tizim Muallifi va Bosh Administrator'
+        );
+      }, [currentAdmin]);
+
+      // QAL-AI yozishmalarida avtomatik pastga tushish (Auto-Scroll)
+      useEffect(() => {
+        if (aiChatContainerRef.current) {
+          aiChatContainerRef.current.scrollTop = aiChatContainerRef.current.scrollHeight;
+        }
+        if (floatingAiContainerRef.current) {
+          floatingAiContainerRef.current.scrollTop = floatingAiContainerRef.current.scrollHeight;
+        }
+      }, [aiMessages, isAiLoading, isFloatingAiOpen]);
+
       // ESC modallar uchun
       useEffect(() => {
         const handleGlobalKeyDown = (e) => {
@@ -638,52 +666,54 @@
       useEffect(() => { localStorage.setItem('qal_v8_ai_guideline', JSON.stringify(aiGuidelineText)); }, [aiGuidelineText]);
 
       // Markaziy Baza (/api/data) va Sessiyani (/api/auth) yuklash
-      useEffect(() => {
-        let isMounted = true;
-        async function loadCentralDatabase() {
-          try {
-            const authRes = await fetch('/api/auth', { method: 'GET', credentials: 'include' });
-            if (authRes.ok) {
-              const authData = await authRes.json();
-              if (isMounted && authData.authenticated && authData.admin) {
-                setCurrentAdmin(authData.admin);
-              }
+      const refreshCentralDatabase = async (showNotice = false) => {
+        setIsRefreshingDb(true);
+        try {
+          const authRes = await fetch('/api/auth', { method: 'GET', credentials: 'include' });
+          if (authRes.ok) {
+            const authData = await authRes.json();
+            if (authData.authenticated && authData.admin) {
+              setCurrentAdmin(authData.admin);
             }
-          } catch (e) {}
-
-          try {
-            const res = await fetch('/api/data', { method: 'GET', credentials: 'include' });
-            if (!res.ok) {
-              if (isMounted) setDbSyncMode('local');
-              return;
-            }
-            const result = await res.json();
-            if (!isMounted) return;
-            if (result.mode === 'supabase' && result.data) {
-              setDbSyncMode('supabase');
-              const d = result.data;
-              if (typeof d.academicYear === 'string' && d.academicYear.trim()) {
-                setAcademicYear(d.academicYear.trim());
-                setAcademicYearInput(d.academicYear.trim());
-              }
-              if (Array.isArray(d.groups) && d.groups.length > 0) setGroups(d.groups);
-              if (Array.isArray(d.students)) setStudents(mergeDuplicateStudentsList(d.students));
-              if (Array.isArray(d.teachers)) setTeachers(d.teachers);
-              if (Array.isArray(d.archivedTeachers)) setArchivedTeachers(d.archivedTeachers);
-              if (Array.isArray(d.graduatesArchive)) setGraduatesArchive(d.graduatesArchive);
-              if (Array.isArray(d.pendingRequests)) setPendingRequests(d.pendingRequests);
-              if (Array.isArray(d.admins) && d.admins.length > 0) setAdminsList(d.admins);
-              if (Array.isArray(d.auditLogs)) setAuditLogs(d.auditLogs);
-              if (typeof d.aiGuidelineText === 'string' && d.aiGuidelineText.trim()) setAiGuidelineText(d.aiGuidelineText);
-            } else {
-              setDbSyncMode('local');
-            }
-          } catch (err) {
-            if (isMounted) setDbSyncMode('local');
           }
+        } catch (e) {}
+
+        try {
+          const res = await fetch('/api/data', { method: 'GET', credentials: 'include' });
+          if (!res.ok) {
+            setDbSyncMode('local');
+            setIsRefreshingDb(false);
+            return;
+          }
+          const result = await res.json();
+          if (result.mode === 'supabase' && result.data) {
+            setDbSyncMode('supabase');
+            const d = result.data;
+            if (typeof d.academicYear === 'string' && d.academicYear.trim()) {
+              setAcademicYear(d.academicYear.trim());
+              setAcademicYearInput(d.academicYear.trim());
+            }
+            if (Array.isArray(d.groups) && d.groups.length > 0) setGroups(d.groups);
+            if (Array.isArray(d.students)) setStudents(mergeDuplicateStudentsList(d.students));
+            if (Array.isArray(d.teachers)) setTeachers(d.teachers);
+            if (Array.isArray(d.archivedTeachers)) setArchivedTeachers(d.archivedTeachers);
+            if (Array.isArray(d.graduatesArchive)) setGraduatesArchive(d.graduatesArchive);
+            if (Array.isArray(d.pendingRequests)) setPendingRequests(d.pendingRequests);
+            if (Array.isArray(d.admins) && d.admins.length > 0) setAdminsList(d.admins);
+            if (Array.isArray(d.auditLogs)) setAuditLogs(d.auditLogs);
+            if (typeof d.aiGuidelineText === 'string' && d.aiGuidelineText.trim()) setAiGuidelineText(d.aiGuidelineText);
+            if (showNotice) showToast('Bulutli baza ma’lumotlari yangilandi!');
+          } else {
+            setDbSyncMode('local');
+          }
+        } catch (err) {
+          setDbSyncMode('local');
         }
-        loadCentralDatabase();
-        return () => { isMounted = false; };
+        setIsRefreshingDb(false);
+      };
+
+      useEffect(() => {
+        refreshCentralDatabase(false);
       }, []);
 
       const pushAtomicActionToCentralDb = async (actionPayload) => {
@@ -699,6 +729,11 @@
             showToast('Admin sessiyasi muddati tugagan. Iltimos, qayta kiring.');
             return false;
           }
+          if (res.status === 403) {
+            const errJson = await res.json().catch(() => ({}));
+            showToast(errJson.error || 'Ushbu amal uchun ruxsatingiz yetarli emas!');
+            return false;
+          }
           if (!res.ok) return false;
           const result = await res.json();
           if (result.mode === 'supabase') {
@@ -709,6 +744,8 @@
             }
             if (Array.isArray(result.groups) && result.groups.length > 0) setGroups(result.groups);
             if (Array.isArray(result.students)) setStudents(mergeDuplicateStudentsList(result.students));
+            if (Array.isArray(result.teachers)) setTeachers(result.teachers);
+            if (Array.isArray(result.archivedTeachers)) setArchivedTeachers(result.archivedTeachers);
             if (Array.isArray(result.pendingRequests)) setPendingRequests(result.pendingRequests);
           }
           return true;
@@ -748,6 +785,33 @@
         list.sort((a, b) => b.totalPoints - a.totalPoints || a.name.localeCompare(b.name));
         return list.map((st, idx) => ({ ...st, rank: idx + 1 }));
       }, [students, groups]);
+
+      // QR-KOD SKANER QILINGANDA (?verify=QAL-...) AVTOMATIK OB'EKTIVKANI OCHISH
+      useEffect(() => {
+        if (qrVerifiedOnceRef.current || rankedStudents.length === 0 || typeof window === 'undefined') return;
+        const params = new URLSearchParams(window.location.search);
+        const verifyParam = (params.get('verify') || '').trim().toUpperCase();
+        if (!verifyParam) return;
+
+        let matchedCert = null;
+        const foundStudent = rankedStudents.find((st) => {
+          if (String(st.id || '').toUpperCase() === verifyParam) return true;
+          const cert = (st.certificates || []).find((c) => String(c.verifyCode || '').toUpperCase() === verifyParam);
+          if (cert) {
+            matchedCert = cert;
+            return true;
+          }
+          return false;
+        });
+
+        if (foundStudent) {
+          qrVerifiedOnceRef.current = true;
+          setVerifyLookup(verifyParam);
+          setVerifyResult({ found: true, student: foundStudent, matchedCert });
+          setSelectedStudentModal(foundStudent);
+          showToast(`✓ QR-kod tasdiqlandi: ${foundStudent.name} (${foundStudent.group}-guruh)`);
+        }
+      }, [rankedStudents]);
 
       const filteredStudents = useMemo(() => {
         const rawQ = searchQuery.toLowerCase().trim();
@@ -957,6 +1021,10 @@
 
       const handleCreateNewAdmin = async (e) => {
         e.preventDefault();
+        if (!isSuperAdminUser) {
+          showToast('Yangi admin qo‘shish huquqi faqat Bosh Administratorga (Super Admin) tegishli!');
+          return;
+        }
         if (!newAdminFullName.trim() || !newAdminLoginInput.trim() || newAdminPasswordInput.length < 8) {
           showToast('F.I.Sh., login va kamida 8 belgili parol kiriting!');
           return;
@@ -990,6 +1058,39 @@
         }
       };
 
+      const handleDeleteAdminAccount = async (adm) => {
+        if (!isSuperAdminUser || !adm || adm.id === 'ADM-01') return;
+        const delKey = `adm_${adm.id}`;
+        if (confirmDeleteKey !== delKey) {
+          setConfirmDeleteKey(delKey);
+          showToast(`"${adm.fullName}" adminini o‘chirish uchun tugmani yana bir marta bosing.`);
+          setTimeout(() => setConfirmDeleteKey((prev) => (prev === delKey ? null : prev)), 4000);
+          return;
+        }
+        setConfirmDeleteKey(null);
+        try {
+          const res = await fetch('/api/auth', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({
+              action: 'delete_admin',
+              adminId: adm.id
+            })
+          });
+          const data = await res.json();
+          if (res.ok && data.success) {
+            if (Array.isArray(data.admins)) setAdminsList(data.admins);
+            appendAuditLog(`Admin o‘chirildi: ${adm.fullName} (${adm.role})`);
+            showToast(`${adm.fullName} adminlar ro‘yxatidan o‘chirildi.`);
+          } else {
+            showToast(data.error || 'Adminni o‘chirishda xatolik.');
+          }
+        } catch (err) {
+          showToast('Server bilan aloqa xatosi.');
+        }
+      };
+
       // O'QUVCHI VA SERTIFIKAT QO'SHISH (4-QADAM: Tezkor ketma-ket kiritish rejimi bilan)
       const saveCertificateOrStudent = async (keepOpenForNext = false) => {
         const rule = CERTIFICATE_RULES.find((r) => r.id === selectedRuleId);
@@ -1011,7 +1112,7 @@
         const grpObj = groups.find((g) => g.code === studentInputGroup) || groups[0];
 
         const certObj = {
-          id: 'CERT-' + Date.now(),
+          id: 'CERT-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7).toUpperCase(),
           title: certTitle,
           category: rule.category,
           subjectType: rule.subjectType,
@@ -1028,7 +1129,7 @@
           const exists = teachers.some((t) => t.name.toLowerCase() === tName.toLowerCase());
           if (!exists) {
             newTeacherObj = {
-              id: 'UST-' + Date.now(),
+              id: 'UST-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase(),
               name: tName,
               department: grpObj.department,
               subject: rule.category
@@ -1071,6 +1172,7 @@
               course: grpObj.course,
               department: grpObj.department,
               certTitle,
+              subjectType: rule.subjectType,
               category: rule.category,
               code: rule.code,
               points: rule.points,
@@ -1078,11 +1180,15 @@
               teacherName: certTeacherName.trim()
             };
             try {
-              await fetch('/api/data', {
+              const pubRes = await fetch('/api/data', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ publicSubmit: publicPayload })
               });
+              if (pubRes.status === 409) {
+                showToast('Diqqat: Ushbu sertifikat allaqachon moderatsiya navbatiga yuborilgan!');
+                return;
+              }
             } catch (err) {}
             showToast('Sertifikat ma’muriyat tasdig‘i (Moderatsiya) uchun yuborildi!');
           }
@@ -1115,7 +1221,10 @@
               studentId: target.id,
               studentName: target.name,
               group: target.group,
+              course: target.course || grpObj.course,
+              department: target.department || grpObj.department,
               certTitle,
+              subjectType: rule.subjectType,
               category: rule.category,
               code: rule.code,
               points: rule.points,
@@ -1123,11 +1232,15 @@
               teacherName: certTeacherName.trim()
             };
             try {
-              await fetch('/api/data', {
+              const pubRes = await fetch('/api/data', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ publicSubmit: publicPayload })
               });
+              if (pubRes.status === 409) {
+                showToast('Diqqat: Ushbu sertifikat allaqachon moderatsiya navbatiga yuborilgan!');
+                return;
+              }
             } catch (err) {}
             showToast('Sertifikat ma’muriyat tasdig‘i (Moderatsiya) uchun yuborildi!');
           }
@@ -1154,9 +1267,10 @@
       const handleApprovePending = async (req) => {
         if (!currentAdmin) return;
         const certObj = {
-          id: 'CERT-' + Date.now(),
+          id: 'CERT-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7).toUpperCase(),
           title: req.certTitle,
           category: req.category,
+          subjectType: req.subjectType || req.category,
           code: req.code,
           points: req.points,
           verifyCode: req.verifyCode,
@@ -1190,6 +1304,23 @@
               certificates: [certObj]
             }
           ]);
+        }
+
+        // Moderatsiyadan tasdiqlanganda ustozni lokal ro'yxatga ham darhol qo'shish
+        if (req.teacherName && req.teacherName.trim()) {
+          const cleanT = req.teacherName.trim();
+          if (!teachers.some((t) => normalizeFullName(t.name) === normalizeFullName(cleanT))) {
+            setTeachers((prev) => [
+              ...prev,
+              {
+                id: 'UST-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase(),
+                name: cleanT,
+                department: req.department || 'Texnika bo‘limi',
+                subject: req.category || 'Fan ustozi',
+                personalCert: ''
+              }
+            ]);
+          }
         }
 
         const nextPending = pendingRequests.filter((item) => item.id !== req.id);
@@ -1266,7 +1397,14 @@
 
       const handleDeleteStudent = async (studentId, studentName) => {
         if (!currentAdmin) return;
-        if (!window.confirm(`"${studentName}" profilini o‘chirishni tasdiqlaysizmi?`)) return;
+        const delKey = `st_${studentId}`;
+        if (confirmDeleteKey !== delKey) {
+          setConfirmDeleteKey(delKey);
+          showToast(`"${studentName}" profilini o‘chirish uchun 🗑 tugmasini yana bir marta bosing.`);
+          setTimeout(() => setConfirmDeleteKey((prev) => (prev === delKey ? null : prev)), 4000);
+          return;
+        }
+        setConfirmDeleteKey(null);
         const nextStudents = students.filter((s) => s.id !== studentId);
         setStudents(nextStudents);
         await pushAtomicActionToCentralDb({ action: 'delete_student', studentId });
@@ -1277,7 +1415,14 @@
 
       const handleDeleteCertificate = async (studentId, certId, certTitle) => {
         if (!currentAdmin) return;
-        if (!window.confirm(`"${certTitle}" sertifikatini o‘chirishni tasdiqlaysizmi?`)) return;
+        const delKey = `cert_${certId}`;
+        if (confirmDeleteKey !== delKey) {
+          setConfirmDeleteKey(delKey);
+          showToast(`"${certTitle}" sertifikatini o‘chirish uchun 🗑 tugmasini yana bir marta bosing.`);
+          setTimeout(() => setConfirmDeleteKey((prev) => (prev === delKey ? null : prev)), 4000);
+          return;
+        }
+        setConfirmDeleteKey(null);
         const nextStudents = students
           .map((s) => {
             if (s.id !== studentId) return s;
@@ -1318,7 +1463,14 @@
 
       const handleDeleteTeacher = async (teacherName) => {
         if (!currentAdmin) return;
-        if (!window.confirm(`"${teacherName}" ustoz profilini ro‘yxatdan o‘chirishni tasdiqlaysizmi?`)) return;
+        const delKey = `tch_${teacherName}`;
+        if (confirmDeleteKey !== delKey) {
+          setConfirmDeleteKey(delKey);
+          showToast(`"${teacherName}" ustoz profilini o‘chirish uchun 🗑 tugmasini yana bir marta bosing.`);
+          setTimeout(() => setConfirmDeleteKey((prev) => (prev === delKey ? null : prev)), 4000);
+          return;
+        }
+        setConfirmDeleteKey(null);
         const key = teacherName.toLowerCase().trim();
         const nextTeachers = teachers.filter((t) => t.name.toLowerCase().trim() !== key);
         const nextArchived = [...new Set([...archivedTeachers, teacherName.trim()])];
@@ -1403,6 +1555,14 @@
           showToast(`${grpCode}-guruhda o‘quvchilar mavjud! Avval ularni boshqa guruhga o‘tkazing.`);
           return;
         }
+        const delKey = `grp_${grpCode}`;
+        if (confirmDeleteKey !== delKey) {
+          setConfirmDeleteKey(delKey);
+          showToast(`${grpCode}-guruhni o‘chirish uchun 🗑 tugmasini yana bir marta bosing.`);
+          setTimeout(() => setConfirmDeleteKey((prev) => (prev === delKey ? null : prev)), 4000);
+          return;
+        }
+        setConfirmDeleteKey(null);
         const nextGroups = groups.filter((g) => g.code !== grpCode);
         setGroups(nextGroups);
         await pushAtomicActionToCentralDb({ action: 'delete_group', code: grpCode });
@@ -1594,20 +1754,29 @@
       const handleAddTeacher = async (e) => {
         e.preventDefault();
         if (!newTeacherName.trim()) return;
-        const cleanName = newTeacherName.trim();
+        const cleanName = newTeacherName.trim().replace(/\s+/g, ' ');
         const nextArchived = archivedTeachers.filter((n) => n.toLowerCase().trim() !== cleanName.toLowerCase());
         const newT = {
-          id: 'UST-' + Date.now(),
+          id: 'UST-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase(),
           name: cleanName,
           department: newTeacherDept,
-          subject: newTeacherSubject.trim() || 'Fan ustozi'
+          subject: newTeacherSubject.trim() || 'Fan ustozi',
+          personalCert: newTeacherPersonalCert.trim()
         };
         setArchivedTeachers(nextArchived);
-        setTeachers((prev) => [...prev, newT]);
+        setTeachers((prev) => {
+          const existsIdx = prev.findIndex((t) => normalizeFullName(t.name) === normalizeFullName(cleanName));
+          if (existsIdx === -1) return [...prev, newT];
+          const copy = [...prev];
+          copy[existsIdx] = { ...copy[existsIdx], ...newT };
+          return copy;
+        });
         await pushAtomicActionToCentralDb({ action: 'add_teacher', teacher: newT });
+        appendAuditLog(`Ustoz profili saqlandi: ${cleanName} (${newT.subject}${newT.personalCert ? `, ${newT.personalCert}` : ''})`);
         setNewTeacherName('');
         setNewTeacherSubject('');
-        showToast('Ustoz ro‘yxatga qo‘shildi!');
+        setNewTeacherPersonalCert('');
+        showToast(`Ustoz ${cleanName} ro‘yxatga saqlandi!`);
       };
 
       const handleVerifyCheck = (e) => {
@@ -1654,7 +1823,9 @@
               }
             });
           });
-          return `👨‍🏫 **Fan Ustozi: ${matchedTeacher.name}**\n• **Bo‘limi:** ${matchedTeacher.department}\n• **Fani / Yo‘nalishi:** ${matchedTeacher.subject}\n• **Sertifikat olgan shogirdlari:** ${matchedTeacher.studentsCount} nafar (${matchedTeacher.certsCount} ta tasdiqlangan sertifikat)\n• **Litsey reytingiga qo‘shgan jami hissasi:** **+${matchedTeacher.totalPoints} ball**${
+          return `👨‍🏫 **Fan Ustozi: ${matchedTeacher.name}**\n• **Bo‘limi:** ${matchedTeacher.department}\n• **Fani / Yo‘nalishi:** ${matchedTeacher.subject}${
+            matchedTeacher.personalCert ? `\n• **Shaxsiy sertifikati / Malaka toifasi:** 🏅 **${matchedTeacher.personalCert}**` : ''
+          }\n• **Sertifikat olgan shogirdlari:** ${matchedTeacher.studentsCount} nafar (${matchedTeacher.certsCount} ta tasdiqlangan sertifikat)\n• **Litsey reytingiga qo‘shgan jami hissasi:** **+${matchedTeacher.totalPoints} ball**${
             mentoredCerts.length > 0 ? `\n\n**Tayyorlagan shogirdlari va sertifikatlari:**\n${mentoredCerts.slice(0, 12).join('\n')}` : ''
           }`;
         }
@@ -1803,7 +1974,7 @@
           .slice(0, 25)
           .map(
             (t, i) =>
-              `#${i + 1} Ustoz ${t.name} (${t.department}, Fani: ${t.subject}) — Jami: +${t.totalPoints} ball, ${t.certsCount} ta sertifikat, ${t.studentsCount} nafar shogird`
+              `#${i + 1} Ustoz ${t.name} (${t.department}, Fani: ${t.subject}${t.personalCert ? `, Shaxsiy sertifikati: ${t.personalCert}` : ''}) — Jami: +${t.totalPoints} ball, ${t.certsCount} ta sertifikat, ${t.studentsCount} nafar shogird`
           )
           .join('\n');
 
@@ -1883,6 +2054,15 @@
                   <span className={`w-1.5 h-1.5 rounded-full ${dbSyncMode === 'supabase' ? 'bg-emerald-400' : 'bg-amber-400'}`}></span>
                   {dbSyncMode === 'supabase' ? 'Bulutli Baza (Faol)' : 'Lokal Kesh Rejimi'}
                 </span>
+                <button
+                  type="button"
+                  onClick={() => refreshCentralDatabase(true)}
+                  disabled={isRefreshingDb}
+                  className="btn-apple px-2.5 py-0.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-full text-[10px] font-mono cursor-pointer"
+                  title="Markaziy bulutli bazadan eng so'nggi ma'lumotlarni yangilash"
+                >
+                  {isRefreshingDb ? '⟳ Yangilanmoqda...' : '🔄 Yangilash'}
+                </button>
               </div>
 
               <div className="flex items-center gap-2">
@@ -2434,7 +2614,7 @@
                                         onClick={(e) => { e.stopPropagation(); handleDeleteStudent(st.id, st.name); }}
                                         className="btn-apple px-2.5 py-1.5 bg-red-50 hover:bg-red-600 hover:text-white text-red-700 border border-red-200 rounded-full text-xs font-bold cursor-pointer"
                                       >
-                                        🗑
+                                        {confirmDeleteKey === `st_${st.id}` ? '⚠️' : '🗑'}
                                       </button>
                                     </>
                                   )}
@@ -2573,7 +2753,7 @@
                   </div>
 
                   {currentAdmin && (
-                    <form onSubmit={handleAddTeacher} className="mb-6 p-4 rounded-2xl bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-4 gap-3">
+                    <form onSubmit={handleAddTeacher} className="mb-6 p-4 rounded-2xl bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                       <input
                         type="text"
                         value={newTeacherName}
@@ -2596,8 +2776,15 @@
                         placeholder="Fani (masalan: Matematika)"
                         className="input-apple px-4 py-2.5 text-xs"
                       />
+                      <input
+                        type="text"
+                        value={newTeacherPersonalCert}
+                        onChange={(e) => setNewTeacherPersonalCert(e.target.value)}
+                        placeholder="Shaxsiy sertifikati (A+, IELTS C1, Oliy toifa)"
+                        className="input-apple px-4 py-2.5 text-xs"
+                      />
                       <button type="submit" className="btn-apple px-4 py-2.5 bg-[#0B192C] text-amber-400 rounded-full font-display font-bold text-xs cursor-pointer">
-                        + Ustoz Qo‘shish
+                        + Ustoz / Sertifikat Saqlash
                       </button>
                     </form>
                   )}
@@ -2619,9 +2806,16 @@
                           className="p-5 rounded-3xl border border-slate-200 bg-white/80 hover:bg-white transition-all duration-200 flex items-center justify-between gap-4"
                         >
                           <div className="space-y-1">
-                            <span className="px-3 py-0.5 rounded-full bg-[#0B192C] text-amber-400 font-mono text-[11px] font-bold">
-                              #{idx + 1} • {t.department}
-                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="px-3 py-0.5 rounded-full bg-[#0B192C] text-amber-400 font-mono text-[11px] font-bold">
+                                #{idx + 1} • {t.department}
+                              </span>
+                              {t.personalCert && (
+                                <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-mono text-[10px] font-bold">
+                                  🏅 {t.personalCert}
+                                </span>
+                              )}
+                            </div>
                             <h4 className="font-display font-bold text-base text-[#0B192C] pt-1">{t.name}</h4>
                             <p className="text-xs text-slate-600">
                               Fani: {t.subject} • Shogirdlari: <strong>{t.studentsCount} nafar</strong>
@@ -2638,7 +2832,7 @@
                                 onClick={() => handleDeleteTeacher(t.name)}
                                 className="btn-apple px-3 py-1 bg-red-50 hover:bg-red-600 hover:text-white text-red-700 border border-red-200 rounded-full text-[11px] font-sans font-bold cursor-pointer"
                               >
-                                🗑 O‘chirish
+                                {confirmDeleteKey === `tch_${t.name}` ? '⚠️ Tasdiqlash?' : '🗑 O‘chirish'}
                               </button>
                             )}
                           </div>
@@ -2766,7 +2960,7 @@
                     <span>QAL-AI Rasmiy Muloqot Oynasi</span>
                     <span className="text-[11px] font-mono text-amber-400">{academicYear} o‘quv yili</span>
                   </div>
-                  <div className="flex-1 p-5 overflow-y-auto space-y-3 bg-slate-50/70">
+                  <div ref={aiChatContainerRef} className="flex-1 p-5 overflow-y-auto space-y-3 bg-slate-50/70">
                     {aiMessages.map((m) => (
                       <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                         <div className={`max-w-[85%] p-3.5 rounded-2xl text-xs leading-relaxed whitespace-pre-line ${
@@ -2995,7 +3189,7 @@
                                   className="btn-apple px-2.5 py-1 bg-red-50 hover:bg-red-600 hover:text-white text-red-700 rounded-full text-[11px] font-bold cursor-pointer"
                                   title="Guruhni o'chirish"
                                 >
-                                  🗑
+                                  {confirmDeleteKey === `grp_${grp.code}` ? '⚠️' : '🗑'}
                                 </button>
                               </div>
                             </div>
@@ -3077,53 +3271,57 @@
                       <div className="glass-apple rounded-3xl p-6 space-y-4">
                         <div>
                           <h4 className="font-display font-extrabold text-base text-[#0B192C]">
-                            👥 Mas’ul Admin Qo‘shish (RBAC)
+                            👥 Mas’ul Adminlar Boshqaruvi (RBAC)
                           </h4>
                           <p className="text-xs text-slate-600">
-                            Har bir admin uchun alohida login, parol va ruxsat darajasi beriladi.
+                            {isSuperAdminUser
+                              ? 'Yangi mas’ul admin qo‘shish va ruxsatlarni boshqarish (Faqat Super Admin uchun).'
+                              : 'Yangi admin qo‘shish va o‘chirish huquqi faqat Bosh Administratorga (Super Admin) tegishli.'}
                           </p>
                         </div>
-                        <form onSubmit={handleCreateNewAdmin} className="space-y-2.5">
-                          <input
-                            type="text"
-                            value={newAdminFullName}
-                            onChange={(e) => setNewAdminFullName(e.target.value)}
-                            placeholder="Mas’ul F.I.Sh. (masalan: Ro‘ziyev Sardorbek)"
-                            className="input-apple w-full px-4 py-2.5 text-xs"
-                            required
-                          />
-                          <div className="grid grid-cols-2 gap-2">
+                        {isSuperAdminUser && (
+                          <form onSubmit={handleCreateNewAdmin} className="space-y-2.5">
                             <input
                               type="text"
-                              value={newAdminLoginInput}
-                              onChange={(e) => setNewAdminLoginInput(e.target.value)}
-                              placeholder="Login (masalan: s.roziyev)"
-                              className="input-apple px-4 py-2.5 text-xs"
+                              value={newAdminFullName}
+                              onChange={(e) => setNewAdminFullName(e.target.value)}
+                              placeholder="Mas’ul F.I.Sh. (masalan: Ro‘ziyev Sardorbek)"
+                              className="input-apple w-full px-4 py-2.5 text-xs"
                               required
                             />
-                            <select
-                              value={newAdminRoleInput}
-                              onChange={(e) => setNewAdminRoleInput(e.target.value)}
-                              className="input-apple px-4 py-2.5 text-xs"
-                            >
-                              <option value="Bo‘lim Koordinatori">Bo‘lim Koordinatori</option>
-                              <option value="Moderator">Moderator</option>
-                              <option value="Direktor O‘rinbosari">Direktor O‘rinbosari</option>
-                              <option value="Super Admin">Super Admin</option>
-                            </select>
-                          </div>
-                          <input
-                            type="password"
-                            value={newAdminPasswordInput}
-                            onChange={(e) => setNewAdminPasswordInput(e.target.value)}
-                            placeholder="Parol (kamida 8 ta belgi)"
-                            className="input-apple w-full px-4 py-2.5 text-xs"
-                            required
-                          />
-                          <button type="submit" className="btn-apple w-full py-2.5 bg-[#0B192C] text-amber-400 rounded-full font-display font-bold text-xs cursor-pointer">
-                            + Adminni Qo‘shish
-                          </button>
-                        </form>
+                            <div className="grid grid-cols-2 gap-2">
+                              <input
+                                type="text"
+                                value={newAdminLoginInput}
+                                onChange={(e) => setNewAdminLoginInput(e.target.value)}
+                                placeholder="Login (masalan: s.roziyev)"
+                                className="input-apple px-4 py-2.5 text-xs"
+                                required
+                              />
+                              <select
+                                value={newAdminRoleInput}
+                                onChange={(e) => setNewAdminRoleInput(e.target.value)}
+                                className="input-apple px-4 py-2.5 text-xs"
+                              >
+                                <option value="Bo‘lim Koordinatori">Bo‘lim Koordinatori</option>
+                                <option value="Moderator">Moderator</option>
+                                <option value="Direktor O‘rinbosari">Direktor O‘rinbosari</option>
+                                <option value="Super Admin">Super Admin</option>
+                              </select>
+                            </div>
+                            <input
+                              type="password"
+                              value={newAdminPasswordInput}
+                              onChange={(e) => setNewAdminPasswordInput(e.target.value)}
+                              placeholder="Parol (kamida 8 ta belgi)"
+                              className="input-apple w-full px-4 py-2.5 text-xs"
+                              required
+                            />
+                            <button type="submit" className="btn-apple w-full py-2.5 bg-[#0B192C] text-amber-400 rounded-full font-display font-bold text-xs cursor-pointer">
+                              + Adminni Qo‘shish
+                            </button>
+                          </form>
+                        )}
                         <div className="pt-2 border-t border-slate-200 space-y-1.5">
                           {adminsList.map((adm) => (
                             <div key={adm.id} className="flex items-center justify-between text-xs p-2.5 rounded-2xl bg-slate-50 border border-slate-200/70">
@@ -3131,9 +3329,21 @@
                                 <div className="font-bold text-[#0B192C]">{adm.fullName}</div>
                                 <div className="text-[11px] text-slate-500">{adm.role}</div>
                               </div>
-                              <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-mono font-bold">
-                                {adm.status || 'Faol'}
-                              </span>
+                              <div className="flex items-center gap-1.5">
+                                <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-mono font-bold">
+                                  {adm.status || 'Faol'}
+                                </span>
+                                {isSuperAdminUser && adm.id !== 'ADM-01' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteAdminAccount(adm)}
+                                    className="btn-apple px-2.5 py-0.5 bg-red-50 hover:bg-red-600 hover:text-white text-red-700 border border-red-200 rounded-full text-[10px] font-bold cursor-pointer"
+                                    title="Adminni o'chirish"
+                                  >
+                                    {confirmDeleteKey === `adm_${adm.id}` ? '⚠️ O‘chirilsinmi?' : '🗑'}
+                                  </button>
+                                )}
+                              </div>
                             </div>
                           ))}
                         </div>
@@ -3198,7 +3408,7 @@
                   <span className="font-display font-bold text-xs text-amber-400">🤖 QAL-AI 24/7 Maslahatchi</span>
                   <button onClick={() => setIsFloatingAiOpen(false)} className="text-slate-300 hover:text-white text-xs cursor-pointer">✕</button>
                 </div>
-                <div className="p-3.5 h-64 overflow-y-auto space-y-2.5 bg-slate-50 text-xs">
+                <div ref={floatingAiContainerRef} className="p-3.5 h-64 overflow-y-auto space-y-2.5 bg-slate-50 text-xs">
                   {aiMessages.map((m) => (
                     <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                       <div className={`max-w-[85%] p-2.5 rounded-2xl whitespace-pre-line ${
@@ -3208,6 +3418,7 @@
                       </div>
                     </div>
                   ))}
+                  {isAiLoading && <div className="text-[11px] font-mono text-slate-500">Javob tayyorlanmoqda...</div>}
                 </div>
                 <form
                   onSubmit={(e) => { e.preventDefault(); handleAskAi(); }}
@@ -3502,7 +3713,7 @@
                                 onClick={() => handleDeleteCertificate(selectedStudentModal.id, c.id, c.title)}
                                 className="btn-apple px-2.5 py-1 bg-red-50 hover:bg-red-600 hover:text-white text-red-700 border border-red-200 rounded-full text-[11px] font-bold cursor-pointer"
                               >
-                                🗑
+                                {confirmDeleteKey === `cert_${c.id}` ? '⚠️ O‘chirilsinmi?' : '🗑'}
                               </button>
                             </div>
                           )}
