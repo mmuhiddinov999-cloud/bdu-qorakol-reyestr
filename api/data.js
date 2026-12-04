@@ -16,6 +16,118 @@ const OFFICIAL_RULE_POINTS = {
   M1: 25
 };
 
+function normalizeFullName(name) {
+  return String(name || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\u2018\u2019\u02BB\u02BC`']/g, "'")
+    .replace(/\s+/g, ' ');
+}
+
+function sanitizeCertificateServer(cert) {
+  if (!cert || typeof cert !== 'object') return null;
+  const safeCode = String(cert.code || 'C1').toUpperCase();
+  const canonicalPoints = OFFICIAL_RULE_POINTS[safeCode] || 55;
+  return {
+    id:
+      cert.id && String(cert.id).includes('-')
+        ? String(cert.id)
+        : 'CERT-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7).toUpperCase(),
+    title: String(cert.title || '').trim().slice(0, 160),
+    category: String(cert.category || 'Milliy Sertifikat').slice(0, 60),
+    subjectType: String(cert.subjectType || cert.category || 'Asosiy Fan').slice(0, 60),
+    code: safeCode,
+    points: canonicalPoints,
+    verifyCode:
+      String(cert.verifyCode || '').trim().slice(0, 50) ||
+      `QAL-${Math.floor(100000 + Math.random() * 900000)}`,
+    teacherName: String(cert.teacherName || '').trim().slice(0, 100),
+    date: String(cert.date || new Date().toISOString().slice(0, 10)).slice(0, 20)
+  };
+}
+
+function mergeDuplicateStudentsServer(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  const map = new Map();
+  rawList.forEach((st) => {
+    if (!st || !st.name) return;
+    const key = `${normalizeFullName(st.name)}__${String(st.group || '').trim()}`;
+    const cleanCerts = (Array.isArray(st.certificates) ? st.certificates : [])
+      .map(sanitizeCertificateServer)
+      .filter(Boolean);
+
+    if (!map.has(key)) {
+      map.set(key, {
+        ...st,
+        name: String(st.name).trim().replace(/\s+/g, ' '),
+        certificates: cleanCerts
+      });
+    } else {
+      const existing = map.get(key);
+      const existingCodes = new Set(
+        existing.certificates.map(
+          (c) => `${String(c.verifyCode || '').toUpperCase()}__${String(c.title || '').toLowerCase()}`
+        )
+      );
+      cleanCerts.forEach((c) => {
+        const cKey = `${String(c.verifyCode || '').toUpperCase()}__${String(c.title || '').toLowerCase()}`;
+        if (!existingCodes.has(cKey)) {
+          existing.certificates.push(c);
+          existingCodes.add(cKey);
+        }
+      });
+    }
+  });
+  return Array.from(map.values());
+}
+
+function ensureTeacherInList(teachersList, archivedList, teacherObj) {
+  if (!teacherObj || !teacherObj.name || !String(teacherObj.name).trim()) {
+    return Array.isArray(teachersList) ? teachersList : [];
+  }
+  const cleanName = String(teacherObj.name).trim().replace(/\s+/g, ' ');
+  const normKey = normalizeFullName(cleanName);
+  const archivedSet = new Set((archivedList || []).map((n) => normalizeFullName(n)));
+  if (archivedSet.has(normKey)) {
+    return Array.isArray(teachersList) ? teachersList : [];
+  }
+
+  const list = Array.isArray(teachersList) ? [...teachersList] : [];
+  const existingIdx = list.findIndex((t) => normalizeFullName(t.name) === normKey);
+
+  if (existingIdx === -1) {
+    list.push({
+      id:
+        teacherObj.id ||
+        'UST-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase(),
+      name: cleanName,
+      department: teacherObj.department || 'Texnika bo‘limi',
+      subject: teacherObj.subject || 'Fan ustozi',
+      personalCert: String(teacherObj.personalCert || '').trim().slice(0, 140)
+    });
+  } else if (teacherObj.personalCert && String(teacherObj.personalCert).trim()) {
+    list[existingIdx] = {
+      ...list[existingIdx],
+      department: teacherObj.department || list[existingIdx].department,
+      subject: teacherObj.subject || list[existingIdx].subject,
+      personalCert: String(teacherObj.personalCert).trim().slice(0, 140)
+    };
+  }
+  return list;
+}
+
+function isHighPrivilegeAdmin(session) {
+  if (!session || !session.admin) return false;
+  const role = String(session.admin.role || '');
+  return (
+    session.admin.id === 'ADM-01' ||
+    role === 'Super Admin' ||
+    role === 'Bosh Administrator' ||
+    role === 'Tizim Muallifi va Bosh Administrator' ||
+    role === 'Direktor O‘rinbosari'
+  );
+}
+
 function verifySessionCookie(req) {
   const cookieHeader = req.headers?.cookie || '';
   const match = cookieHeader.match(/(?:^|;\s*)qal_admin_session=([^;]+)/);
@@ -86,113 +198,53 @@ function getDefaultState() {
       { code: '202', course: '2-kurs', department: 'Texnika bo‘limi' },
       { code: '203', course: '2-kurs', department: 'Texnika bo‘limi' },
       { code: '204', course: '2-kurs', department: 'Texnika bo‘limi' },
-      { code: '205', course: '2-kurs', department: 'Moliya bo‘limi' },
-      { code: '206', course: '2-kurs', department: 'Tibbiyot bo‘limi' },
-      { code: '207', course: '2-kurs', department: 'Yurisprudensiya bo‘limi' },
-      { code: '208', course: '2-kurs', department: 'Ijtimoiy-gumanitar bo‘limi' }
-    ],
-    students: [],
-    teachers: [],
-    archivedTeachers: [],
-    graduatesArchive: [],
-    pendingRequests: [],
-    admins: [
-      {
-        id: 'ADM-01',
-        fullName: 'Muxiddinov Muhammadxo‘ja',
-        role: 'Bosh Administrator',
-        status: 'Faol'
-      }
-    ],
-    auditLogs: [],
-    aiGuidelineText: '',
-    campusBgUpdatedAt: ''
-  };
-}
-
-export default async function handler(req, res) {
-  const supabaseUrl =
-    process.env.SUPABASE_URL ||
-    process.env.NEXT_PUBLIC_SUPABASE_URL ||
-    process.env.VITE_SUPABASE_URL;
-
-  const serviceKey =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.SUPABASE_KEY ||
-    process.env.SUPABASE_ANON_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-  if (!supabaseUrl || !serviceKey) {
-    return res.status(200).json({
-      mode: 'local',
-      missingUrl: !supabaseUrl,
-      missingKey: !serviceKey,
-      message: 'Supabase sozlanmagan, lokal kesh rejimi faol.'
-    });
-  }
-
-  // 1. GET — Barcha foydalanuvchilar uchun markaziy bazani o‘qish
-  if (req.method === 'GET') {
-    if (req.query?.resource === 'campus_bg') {
-      const bgRow = await supabaseGetKey(supabaseUrl, serviceKey, CAMPUS_BG_KEY);
-      const imgData = bgRow?.value?.campusBgImage || '';
-      res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
-      return res.status(200).json({ campusBgImage: imgData, updatedAt: bgRow?.updated_at || '' });
-    }
-
-    const row = await supabaseGetKey(supabaseUrl, serviceKey, MAIN_KEY);
-    const state = { ...getDefaultState(), ...(row?.value || {}) };
-    const adminSession = verifySessionCookie(req);
-
-    // Oddiy mehmonlarga moderatsiya navbati va audit loglarni yubormaslik
-    const safeAdmins = (state.admins || []).map(({ passwordHash, salt, login, ...pub }) => pub);
-    const responseData = {
-      academicYear: state.academicYear || '2025–2026',
-      groups: state.groups,
-      students: state.students,
-      teachers: state.teachers,
-      archivedTeachers: state.archivedTeachers,
-      graduatesArchive: state.graduatesArchive,
-      admins: safeAdmins,
-      aiGuidelineText: state.aiGuidelineText,
-      campusBgUpdatedAt: state.campusBgUpdatedAt || '',
-      pendingRequests: adminSession ? state.pendingRequests : [],
-      auditLogs: adminSession ? state.auditLogs : []
-    };
-
-    return res.status(200).json({ mode: 'supabase', data: responseData });
-  }
-
-  // 2. POST — Yangi ma'lumot qo‘shish yoki tahrirlash
-  if (req.method === 'POST') {
-    const body = req.body || {};
-    const row = await supabaseGetKey(supabaseUrl, serviceKey, MAIN_KEY);
-    const state = { ...getDefaultState(), ...(row?.value || {}) };
-
-    // A) Oddiy o‘quvchi/mehmon moderatsiyaga sertifikat yuborishi
+    // A) Oddiy o‘quvchi/mehmon yoki o‘qituvchi moderatsiyaga sertifikat yuborishi
     if (body.publicSubmit && typeof body.publicSubmit === 'object') {
       const sub = body.publicSubmit;
       const safeCode = String(sub.code || 'C1').toUpperCase();
       const canonicalPoints = OFFICIAL_RULE_POINTS[safeCode] || 55;
       const reqItem = {
-        id: 'REQ-' + Date.now() + '-' + Math.random().toString(36).substring(2, 5).toUpperCase(),
+        id: 'REQ-' + Date.now() + '-' + Math.random().toString(36).substring(2, 7).toUpperCase(),
         isNewStudent: Boolean(sub.isNewStudent),
         studentId: String(sub.studentId || '').slice(0, 40),
-        studentName: String(sub.studentName || '').trim().slice(0, 120),
+        studentName: String(sub.studentName || '').trim().replace(/\s+/g, ' ').slice(0, 120),
         group: String(sub.group || '101').trim().slice(0, 10),
         course: String(sub.course || '1-kurs').slice(0, 20),
         department: String(sub.department || 'Texnika bo‘limi').slice(0, 60),
         certTitle: String(sub.certTitle || '').trim().slice(0, 160),
+        subjectType: String(sub.subjectType || sub.category || 'Asosiy Fan').slice(0, 60),
         category: String(sub.category || 'Milliy Sertifikat').slice(0, 60),
         code: safeCode,
         points: canonicalPoints,
-        verifyCode: String(sub.verifyCode || '').trim().slice(0, 50),
+        verifyCode:
+          String(sub.verifyCode || '').trim().slice(0, 50) ||
+          `QAL-${Math.floor(100000 + Math.random() * 900000)}`,
         teacherName: String(sub.teacherName || '').trim().slice(0, 100),
         date: new Date().toISOString().slice(0, 10)
       };
 
       if (!reqItem.studentName || !reqItem.certTitle) {
         return res.status(400).json({ error: 'O‘quvchi ismi va sertifikat nomi kiritilishi shart.' });
+      }
+
+      // Spam va dublikat ariza tekshiruvi
+      const normReqName = normalizeFullName(reqItem.studentName);
+      const normReqTitle = reqItem.certTitle.toLowerCase();
+      const normReqCode = reqItem.verifyCode.toUpperCase();
+
+      const isAlreadyPending = (state.pendingRequests || []).some(
+        (p) =>
+          normalizeFullName(p.studentName) === normReqName &&
+          String(p.group).trim() === reqItem.group &&
+          (String(p.certTitle || '').toLowerCase() === normReqTitle ||
+            String(p.verifyCode || '').toUpperCase() === normReqCode)
+      );
+
+      if (isAlreadyPending) {
+        return res.status(409).json({
+          duplicate: true,
+          error: 'Ushbu sertifikat allaqachon moderatsiya navbatiga yuborilgan!'
+        });
       }
 
       state.pendingRequests = [reqItem, ...(state.pendingRequests || []).slice(0, 199)];
@@ -208,38 +260,98 @@ export default async function handler(req, res) {
 
     const action = body.action;
 
+    // Mas'uliyatli amallar uchun RBAC tekshiruvi
+    if (
+      (action === 'promote_year' || action === 'restore_backup' || action === 'delete_group') &&
+      !isHighPrivilegeAdmin(adminSession)
+    ) {
+      return res.status(403).json({
+        error: 'Ushbu amal faqat Bosh Administrator (Super Admin) yoki Direktor O‘rinbosari ruxsati bilan bajariladi!'
+      });
+    }
+
     if (action === 'add_student' && body.student) {
-      state.students = [...(state.students || []), body.student];
+      const sanitizedStudent = {
+        ...body.student,
+        name: String(body.student.name || '').trim().replace(/\s+/g, ' '),
+        certificates: (body.student.certificates || []).map(sanitizeCertificateServer).filter(Boolean)
+      };
+      state.students = mergeDuplicateStudentsServer([...(state.students || []), sanitizedStudent]);
       if (body.newTeacher && body.newTeacher.name) {
-        state.teachers = [...(state.teachers || []), body.newTeacher];
+        state.teachers = ensureTeacherInList(state.teachers, state.archivedTeachers, body.newTeacher);
       }
+      (sanitizedStudent.certificates || []).forEach((c) => {
+        if (c.teacherName) {
+          state.teachers = ensureTeacherInList(state.teachers, state.archivedTeachers, {
+            name: c.teacherName,
+            department: sanitizedStudent.department,
+            subject: c.category
+          });
+        }
+      });
     } else if (action === 'add_certificate' && body.studentId && body.certificate) {
-      state.students = (state.students || []).map((s) =>
-        s.id === body.studentId
-          ? { ...s, certificates: [body.certificate, ...(s.certificates || [])] }
-          : s
+      const cleanCert = sanitizeCertificateServer(body.certificate);
+      state.students = mergeDuplicateStudentsServer(
+        (state.students || []).map((s) =>
+          s.id === body.studentId
+            ? { ...s, certificates: [cleanCert, ...(s.certificates || [])] }
+            : s
+        )
       );
       if (body.newTeacher && body.newTeacher.name) {
-        state.teachers = [...(state.teachers || []), body.newTeacher];
+        state.teachers = ensureTeacherInList(state.teachers, state.archivedTeachers, body.newTeacher);
+      } else if (cleanCert && cleanCert.teacherName) {
+        const targetSt = (state.students || []).find((s) => s.id === body.studentId);
+        state.teachers = ensureTeacherInList(state.teachers, state.archivedTeachers, {
+          name: cleanCert.teacherName,
+          department: targetSt ? targetSt.department : 'Texnika bo‘limi',
+          subject: cleanCert.category
+        });
       }
     } else if (action === 'approve_request' && body.requestId) {
+      const approvedReq = (state.pendingRequests || []).find((r) => r.id === body.requestId);
       state.pendingRequests = (state.pendingRequests || []).filter((r) => r.id !== body.requestId);
-      if (body.existingStudentId && body.certificate) {
-        state.students = (state.students || []).map((s) =>
-          s.id === body.existingStudentId
-            ? { ...s, certificates: [body.certificate, ...(s.certificates || [])] }
-            : s
+      const cleanCert = sanitizeCertificateServer(body.certificate);
+
+      if (body.existingStudentId && cleanCert) {
+        state.students = mergeDuplicateStudentsServer(
+          (state.students || []).map((s) =>
+            s.id === body.existingStudentId
+              ? { ...s, certificates: [cleanCert, ...(s.certificates || [])] }
+              : s
+          )
         );
       } else if (body.newStudent) {
-        state.students = [...(state.students || []), body.newStudent];
+        const cleanNewStudent = {
+          ...body.newStudent,
+          name: String(body.newStudent.name || '').trim().replace(/\s+/g, ' '),
+          certificates: (body.newStudent.certificates || []).map(sanitizeCertificateServer).filter(Boolean)
+        };
+        state.students = mergeDuplicateStudentsServer([...(state.students || []), cleanNewStudent]);
+      }
+
+      // Moderatsiyadan tasdiqlanganda ustozni avtomatik Ustozlar reytingi bazasiga qo'shish
+      const tName =
+        (cleanCert && cleanCert.teacherName) || (approvedReq && approvedReq.teacherName) || '';
+      if (tName) {
+        state.teachers = ensureTeacherInList(state.teachers, state.archivedTeachers, {
+          name: tName,
+          department:
+            (body.newStudent && body.newStudent.department) ||
+            (approvedReq && approvedReq.department) ||
+            'Texnika bo‘limi',
+          subject: (cleanCert && cleanCert.category) || 'Fan ustozi'
+        });
       }
     } else if (action === 'reject_request' && body.requestId) {
       state.pendingRequests = (state.pendingRequests || []).filter((r) => r.id !== body.requestId);
     } else if (action === 'edit_student' && body.studentId) {
-      state.students = (state.students || []).map((s) =>
-        s.id === body.studentId
-          ? { ...s, name: body.name, group: body.group, course: body.course, department: body.department }
-          : s
+      state.students = mergeDuplicateStudentsServer(
+        (state.students || []).map((s) =>
+          s.id === body.studentId
+            ? { ...s, name: body.name, group: body.group, course: body.course, department: body.department }
+            : s
+        )
       );
     } else if (action === 'delete_student' && body.studentId) {
       state.students = (state.students || []).filter((s) => s.id !== body.studentId);
@@ -286,8 +398,14 @@ export default async function handler(req, res) {
     } else if (action === 'update_academic_year' && body.academicYear) {
       state.academicYear = String(body.academicYear).trim().slice(0, 30);
     } else if (action === 'add_teacher' && body.teacher) {
-      state.teachers = [...(state.teachers || []), body.teacher];
+      const cleanTName = normalizeFullName(body.teacher.name);
+      state.archivedTeachers = (state.archivedTeachers || []).filter(
+        (n) => normalizeFullName(n) !== cleanTName
+      );
+      state.teachers = ensureTeacherInList(state.teachers, state.archivedTeachers, body.teacher);
     } else if (action === 'archive_teacher' && body.teacherName) {
+      const cleanTName = normalizeFullName(body.teacherName);
+      state.teachers = (state.teachers || []).filter((t) => normalizeFullName(t.name) !== cleanTName);
       state.archivedTeachers = [...new Set([...(state.archivedTeachers || []), body.teacherName])];
     } else if (action === 'promote_year') {
       if (typeof body.academicYear === 'string' && body.academicYear.trim()) {
@@ -295,12 +413,12 @@ export default async function handler(req, res) {
       }
       if (Array.isArray(body.groups)) state.groups = body.groups;
       if (Array.isArray(body.graduatesArchive)) state.graduatesArchive = body.graduatesArchive;
-      if (Array.isArray(body.students)) state.students = body.students;
+      if (Array.isArray(body.students)) state.students = mergeDuplicateStudentsServer(body.students);
     } else if (action === 'restore_backup') {
       if (typeof body.academicYear === 'string' && body.academicYear.trim()) {
         state.academicYear = body.academicYear.trim().slice(0, 30);
       }
-      if (Array.isArray(body.students)) state.students = body.students;
+      if (Array.isArray(body.students)) state.students = mergeDuplicateStudentsServer(body.students);
       if (Array.isArray(body.groups)) state.groups = body.groups;
       if (Array.isArray(body.teachers)) state.teachers = body.teachers;
       if (Array.isArray(body.archivedTeachers)) state.archivedTeachers = body.archivedTeachers;
@@ -324,6 +442,8 @@ export default async function handler(req, res) {
       academicYear: state.academicYear,
       groups: state.groups,
       students: state.students,
+      teachers: state.teachers,
+      archivedTeachers: state.archivedTeachers,
       pendingRequests: state.pendingRequests
     });
   }
