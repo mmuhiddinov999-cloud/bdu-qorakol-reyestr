@@ -198,6 +198,100 @@ function getDefaultState() {
       { code: '202', course: '2-kurs', department: 'Texnika bo‘limi' },
       { code: '203', course: '2-kurs', department: 'Texnika bo‘limi' },
       { code: '204', course: '2-kurs', department: 'Texnika bo‘limi' },
+      { code: '205', course: '2-kurs', department: 'Moliya bo‘limi' },
+      { code: '206', course: '2-kurs', department: 'Tibbiyot bo‘limi' },
+      { code: '207', course: '2-kurs', department: 'Yurisprudensiya bo‘limi' },
+      { code: '208', course: '2-kurs', department: 'Ijtimoiy-gumanitar bo‘limi' }
+    ],
+    students: [],
+    teachers: [],
+    archivedTeachers: [],
+    graduatesArchive: [],
+    pendingRequests: [],
+    admins: [
+      {
+        id: 'ADM-01',
+        fullName: 'Muxiddinov Muhammadxo‘ja',
+        role: 'Tizim Muallifi va Bosh Administrator',
+        status: 'Faol'
+      }
+    ],
+    auditLogs: [],
+    aiGuidelineText: '',
+    campusBgUpdatedAt: ''
+  };
+}
+
+export default async function handler(req, res) {
+  const supabaseUrl =
+    process.env.SUPABASE_URL ||
+    process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    process.env.VITE_SUPABASE_URL;
+  const serviceKey =
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_KEY ||
+    process.env.SUPABASE_ANON_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  if (!supabaseUrl || !serviceKey) {
+    return res.status(200).json({
+      mode: 'local',
+      message: 'Supabase sozlanmagan, lokal kesh rejimi faol.'
+    });
+  }
+
+  // 1. GET — Barcha qurilmalar uchun yagona markaziy ma'lumotlarni o'qish
+  if (req.method === 'GET') {
+    if (req.query && req.query.bg === '1') {
+      const bgRow = await supabaseGetKey(supabaseUrl, serviceKey, CAMPUS_BG_KEY);
+      return res.status(200).json({
+        mode: 'supabase',
+        campusBgImage: bgRow?.value?.campusBgImage || ''
+      });
+    }
+
+    let row = await supabaseGetKey(supabaseUrl, serviceKey, MAIN_KEY);
+    if (!row || !row.value) {
+      const initial = getDefaultState();
+      await supabaseUpsertKey(supabaseUrl, serviceKey, MAIN_KEY, initial);
+      row = { value: initial, updated_at: new Date().toISOString() };
+    }
+
+    const adminSession = verifySessionCookie(req);
+    const fullData = row.value;
+
+    const safeAdmins = Array.isArray(fullData.admins)
+      ? fullData.admins.map(({ passwordHash, salt, login, ...pub }) => pub)
+      : [];
+
+    const responseData = {
+      academicYear: fullData.academicYear || '2025–2026',
+      groups: fullData.groups || [],
+      students: mergeDuplicateStudentsServer(fullData.students || []),
+      teachers: fullData.teachers || [],
+      archivedTeachers: fullData.archivedTeachers || [],
+      graduatesArchive: fullData.graduatesArchive || [],
+      admins: safeAdmins,
+      aiGuidelineText: fullData.aiGuidelineText || '',
+      campusBgUpdatedAt: fullData.campusBgUpdatedAt || '',
+      pendingRequests: adminSession ? (fullData.pendingRequests || []) : [],
+      auditLogs: adminSession ? (fullData.auditLogs || []) : []
+    };
+
+    return res.status(200).json({
+      mode: 'supabase',
+      authenticated: Boolean(adminSession),
+      updatedAt: row.updated_at,
+      data: responseData
+    });
+  }
+
+  // 2. POST — Atomar o'zgartirishlar
+  if (req.method === 'POST') {
+    const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
+    let row = await supabaseGetKey(supabaseUrl, serviceKey, MAIN_KEY);
+    const state = row && row.value ? row.value : getDefaultState();
+
     // A) Oddiy o‘quvchi/mehmon yoki o‘qituvchi moderatsiyaga sertifikat yuborishi
     if (body.publicSubmit && typeof body.publicSubmit === 'object') {
       const sub = body.publicSubmit;
