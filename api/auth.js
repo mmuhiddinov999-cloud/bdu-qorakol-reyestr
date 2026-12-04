@@ -1,22 +1,50 @@
 ﻿const crypto = require('crypto');
+
+const KV_TABLE = 'qal_kv_store';
+const MAIN_KEY = 'qal_platform_state_v7';
 const failedAttemptsMap = new Map();
 const MAX_ATTEMPTS = 4;
-const LOCKOUT_MS = 120 * 1000;
+const LOCKOUT_MS = 60 * 1000;
 
+function getSupabaseCreds() {
+  const url =
+    process.env.SUPABASE_URL ||
+    process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    process.env.VITE_SUPABASE_URL;
+  const key =
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_KEY ||
+    process.env.SUPABASE_ANON_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  return { url, key };
+}
+
+// api/data.js bilan 100% bir xil imzo kaliti
 function getSessionSecret() {
-  return process.env.SESSION_SECRET || process.env.ADMIN_PASSWORD || 'fallback-dev-secret-change-in-vercel';
+  return (
+    process.env.ADMIN_SESSION_SECRET ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    'qal_default_secret_2026'
+  );
 }
 
 function signToken(payloadObj) {
   const payloadB64 = Buffer.from(JSON.stringify(payloadObj)).toString('base64url');
-  const sig = crypto.createHmac('sha256', getSessionSecret()).update(payloadB64).digest('base64url');
+  const sig = crypto
+    .createHmac('sha256', getSessionSecret())
+    .update(payloadB64)
+    .digest('base64url');
   return `${payloadB64}.${sig}`;
 }
 
 function verifyToken(token) {
   if (!token || typeof token !== 'string' || !token.includes('.')) return null;
   const [payloadB64, sig] = token.split('.');
-  const expectedSig = crypto.createHmac('sha256', getSessionSecret()).update(payloadB64).digest('base64url');
+  if (!payloadB64 || !sig) return null;
+  const expectedSig = crypto
+    .createHmac('sha256', getSessionSecret())
+    .update(payloadB64)
+    .digest('base64url');
   if (sig !== expectedSig) return null;
   try {
     const parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
@@ -38,42 +66,51 @@ function parseCookies(cookieHeader) {
   return list;
 }
 
-function verifyScryptPassword(password, storedHash) {
-  if (!storedHash || !storedHash.includes(':')) return false;
-  const [salt, keyHex] = storedHash.split(':');
-  const derivedKey = crypto.scryptSync(password, salt, 64).toString('hex');
-  return crypto.timingSafeEqual(Buffer.from(keyHex, 'hex'), Buffer.from(derivedKey, 'hex'));
+function hashScryptPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derivedHex = crypto.scryptSync(String(password), salt, 64).toString('hex');
+  return `${salt}:${derivedHex}`;
 }
 
-module.exports = async function handler(req, res) {
-  const cookies = parseCookies(req.headers.cookie);
-
-  if (req.method === 'GET') {
-    const session = verifyToken(cookies.qal_session);
-    if (!session) return res.status(401).json({ authenticated: false });
-    return res.status(200).json({ authenticated: true, admin: session.admin });
+function verifyScryptPassword(password, storedHash) {
+  if (!storedHash || !storedHash.includes(':')) return false;
+  try {
+    const [salt, keyHex] = storedHash.split(':');
+    const derivedKey = crypto.scryptSync(String(password), salt, 64).toString('hex');
+    return crypto.timingSafeEqual(
+      Buffer.from(keyHex, 'hex'),
+      Buffer.from(derivedKey, 'hex')
+    );
+  } catch (e) {
+    return false;
   }
+}
 
-  if (req.method === 'DELETE') {
-    res.setHeader('Set-Cookie', 'qal_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0');
-    return res.status(200).json({ loggedOut: true });
+async function supabaseGetKey(supaUrl, supaKey, keyName) {
+  if (!supaUrl || !supaKey) return null;
+  try {
+    const r = await fetch(
+      `${supaUrl.replace(/\/$/, '')}/rest/v1/${KV_TABLE}?key=eq.${encodeURIComponent(keyName)}&select=value`,
+      {
+        headers: {
+          apikey: supaKey,
+          Authorization: `Bearer ${supaKey}`,
+          'Content-Type': 'application/json'
+        }
+      }
+    );
+    if (!r.ok) return null;
+    const rows = await r.json();
+    return Array.isArray(rows) && rows[0] ? rows[0].value : null;
+  } catch (e) {
+    return null;
   }
+}
 
-  if (req.method === 'PUT') {
-    const session = verifyToken(cookies.qal_session);
-    if (!session) return res.status(401).json({ error: 'Ruxsat yo‘q' });
-    const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
-    const newPwd = String(body?.newPassword || '').trim();
-    if (newPwd.length < 8) return res.status(400).json({ error: 'Parol kamida 8 ta belgi bo‘lishi shart' });
-
-    const supaUrl = process.env.SUPABASE_URL;
-    const supaKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (!supaUrl || !supaKey) {
-      return res.status(400).json({ error: 'Parolni yangilash uchun Vercel Environment Variables da ADMIN_PASSWORD ni yangilang yoki SUPABASE_URL ulang.' });
-    }
-    const salt = crypto.randomBytes(16).toString('hex');
-    const hash = `${salt}:${crypto.scryptSync(newPwd, salt, 64).toString('hex')}`;
-    await fetch(`${supaUrl}/rest/v1/qal_kv_store`, {
+async function supabaseUpsertKey(supaUrl, supaKey, keyName, valueObj) {
+  if (!supaUrl || !supaKey) return false;
+  try {
+    const r = await fetch(`${supaUrl.replace(/\/$/, '')}/rest/v1/${KV_TABLE}`, {
       method: 'POST',
       headers: {
         apikey: supaKey,
@@ -82,68 +119,214 @@ module.exports = async function handler(req, res) {
         Prefer: 'resolution=merge-duplicates'
       },
       body: JSON.stringify({
-        key: `admin_pwd_${session.admin.login}`,
-        value: { hash, role: session.admin.role, fullName: session.admin.fullName }
+        key: keyName,
+        value: valueObj,
+        updated_at: new Date().toISOString()
       })
     });
-    return res.status(200).json({ updated: true });
+    return r.ok;
+  } catch (e) {
+    return false;
+  }
+}
+
+module.exports = async function handler(req, res) {
+  const cookies = parseCookies(req.headers.cookie);
+  const rawToken = cookies.qal_admin_session || cookies.qal_session;
+
+  // 1. GET — Joriy sessiyani tekshirish
+  if (req.method === 'GET') {
+    const session = verifyToken(rawToken);
+    if (!session || !session.admin) {
+      return res.status(200).json({ authenticated: false, success: false });
+    }
+    return res.status(200).json({
+      authenticated: true,
+      success: true,
+      admin: session.admin
+    });
   }
 
+  // 2. DELETE — Sessiyadan chiqish
+  if (req.method === 'DELETE') {
+    res.setHeader(
+      'Set-Cookie',
+      [
+        'qal_admin_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0',
+        'qal_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'
+      ]
+    );
+    return res.status(200).json({ success: true, loggedOut: true });
+  }
+
+  // 3. POST — login, logout, change_password, add_admin
   if (req.method === 'POST') {
+    const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
+    const action = body.action || 'login';
+    const { url: supaUrl, key: supaKey } = getSupabaseCreds();
+
+    // A) LOGOUT
+    if (action === 'logout') {
+      res.setHeader(
+        'Set-Cookie',
+        [
+          'qal_admin_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0',
+          'qal_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'
+        ]
+      );
+      return res.status(200).json({ success: true, loggedOut: true });
+    }
+
+    // B) PAROLNI YANGILASH (change_password)
+    if (action === 'change_password') {
+      const session = verifyToken(rawToken);
+      if (!session || !session.admin) {
+        return res.status(401).json({ success: false, error: 'Avval admin sifatida tizimga kiring.' });
+      }
+      const newPwd = String(body.newPassword || '').trim();
+      if (newPwd.length < 8) {
+        return res.status(400).json({ success: false, error: 'Yangi parol kamida 8 ta belgidan iborat bo‘lishi shart!' });
+      }
+      if (!supaUrl || !supaKey) {
+        return res.status(400).json({ success: false, error: 'Supabase bazasi ulanmagan.' });
+      }
+      const hash = hashScryptPassword(newPwd);
+      const loginKey = String(session.admin.login || 'm.muxiddinov').toLowerCase().trim();
+      await supabaseUpsertKey(supaUrl, supaKey, `admin_pwd_${loginKey}`, {
+        hash,
+        role: session.admin.role || 'Super Admin',
+        fullName: session.admin.fullName || 'Muxiddinov Muhammadxo‘ja'
+      });
+      return res.status(200).json({ success: true, updated: true });
+    }
+
+    // C) YANGI ADMIN QO'SHISH (add_admin)
+    if (action === 'add_admin') {
+      const session = verifyToken(rawToken);
+      if (!session || !session.admin) {
+        return res.status(401).json({ success: false, error: 'Ruxsat yo‘q. Admin sifatida kiring.' });
+      }
+      const fullName = String(body.fullName || '').trim();
+      const newLogin = String(body.login || '').trim().toLowerCase();
+      const newPassword = String(body.password || '').trim();
+      const role = String(body.role || 'Bo‘lim Koordinatori').trim();
+
+      if (!fullName || !newLogin || newPassword.length < 8) {
+        return res.status(400).json({
+          success: false,
+          error: 'F.I.Sh., login va kamida 8 belgili parol kiritilishi shart!'
+        });
+      }
+      if (!supaUrl || !supaKey) {
+        return res.status(400).json({ success: false, error: 'Supabase bazasi ulanmagan.' });
+      }
+
+      const hash = hashScryptPassword(newPassword);
+      await supabaseUpsertKey(supaUrl, supaKey, `admin_pwd_${newLogin}`, {
+        hash,
+        role,
+        fullName
+      });
+
+      const mainState = (await supabaseGetKey(supaUrl, supaKey, MAIN_KEY)) || {};
+      const existingAdmins = Array.isArray(mainState.admins)
+        ? mainState.admins
+        : [
+            {
+              id: 'ADM-01',
+              fullName: 'Muxiddinov Muhammadxo‘ja',
+              role: 'Tizim Muallifi va Bosh Administrator',
+              status: 'Faol'
+            }
+          ];
+      const newAdminEntry = {
+        id: 'ADM-' + Date.now(),
+        fullName,
+        role,
+        status: 'Faol'
+      };
+      const updatedAdmins = [
+        ...existingAdmins.filter((a) => a.fullName.toLowerCase() !== fullName.toLowerCase()),
+        newAdminEntry
+      ];
+      await supabaseUpsertKey(supaUrl, supaKey, MAIN_KEY, {
+        ...mainState,
+        admins: updatedAdmins
+      });
+
+      return res.status(200).json({ success: true, admins: updatedAdmins });
+    }
+
+    // D) LOGIN (Tizimga kirish)
     const ip = req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown';
-    const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
-    const login = String(body?.login || '').trim().toLowerCase();
-    const password = String(body?.password || '').trim();
-    const bucketKey = `${ip}::${login}`;
+    const inputLogin = String(body.login || '').trim().toLowerCase();
+    const inputPassword = String(body.password || '').trim();
+    const bucketKey = `${ip}::${inputLogin}`;
 
     const record = failedAttemptsMap.get(bucketKey);
     if (record && record.lockUntil && Date.now() < record.lockUntil) {
       const waitSec = Math.ceil((record.lockUntil - Date.now()) / 1000);
-      return res.status(429).json({ error: `Xavfsizlik blokirovkasi: ${waitSec} soniyadan keyin urinib ko‘ring.` });
+      return res.status(429).json({
+        success: false,
+        authorized: false,
+        error: `Xavfsizlik blokirovkasi: ${waitSec} soniya kuting.`
+      });
     }
 
     let matchedAdmin = null;
-    const envAdminLogin = String(process.env.ADMIN_LOGIN || 'm.muxiddinov').toLowerCase();
-    const envAdminPwd = process.env.ADMIN_PASSWORD;
+    const envAdminLogin = String(process.env.ADMIN_LOGIN || 'm.muxiddinov').trim().toLowerCase();
+    const envAdminPwd = String(process.env.ADMIN_PASSWORD || '').trim();
 
-    if (envAdminPwd && login === envAdminLogin && password === envAdminPwd) {
-      matchedAdmin = { id: 'ADM-01', fullName: 'Muxiddinov Muhammadxo‘ja', login, role: 'Super Admin' };
+    // 1) Avval Supabase-da yangilangan maxsus parol bor-yo'qligini tekshiramiz
+    if (supaUrl && supaKey) {
+      const dbAdmin = await supabaseGetKey(supaUrl, supaKey, `admin_pwd_${inputLogin}`);
+      if (dbAdmin && dbAdmin.hash && verifyScryptPassword(inputPassword, dbAdmin.hash)) {
+        matchedAdmin = {
+          id: inputLogin === envAdminLogin ? 'ADM-01' : 'ADM-' + inputLogin.toUpperCase(),
+          fullName: dbAdmin.fullName || 'Muxiddinov Muhammadxo‘ja',
+          login: inputLogin,
+          role: dbAdmin.role || 'Super Admin'
+        };
+      }
     }
 
-    const supaUrl = process.env.SUPABASE_URL;
-    const supaKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (!matchedAdmin && supaUrl && supaKey) {
-      try {
-        const dbRes = await fetch(`${supaUrl}/rest/v1/qal_kv_store?key=eq.admin_pwd_${encodeURIComponent(login)}`, {
-          headers: { apikey: supaKey, Authorization: `Bearer ${supaKey}` }
-        });
-        const rows = await dbRes.json();
-        if (Array.isArray(rows) && rows[0]?.value?.hash && verifyScryptPassword(password, rows[0].value.hash)) {
-          matchedAdmin = {
-            id: 'ADM-' + login.toUpperCase(),
-            fullName: rows[0].value.fullName || login,
-            login,
-            role: rows[0].value.role || 'Bo‘lim Koordinatori'
-          };
-        }
-      } catch (e) {}
+    // 2) Vercel Environment Variables (ADMIN_LOGIN va ADMIN_PASSWORD) tekshiruvi
+    const allowedDefaultLogins = new Set([envAdminLogin, 'm.muxiddinov', 'admin']);
+    if (!matchedAdmin && envAdminPwd && allowedDefaultLogins.has(inputLogin) && inputPassword === envAdminPwd) {
+      matchedAdmin = {
+        id: 'ADM-01',
+        fullName: 'Muxiddinov Muhammadxo‘ja',
+        login: inputLogin,
+        role: 'Super Admin'
+      };
     }
 
     if (!matchedAdmin) {
       const count = (record?.count || 0) + 1;
       const lockUntil = count >= MAX_ATTEMPTS ? Date.now() + LOCKOUT_MS : 0;
       failedAttemptsMap.set(bucketKey, { count: lockUntil ? 0 : count, lockUntil });
-      return res.status(401).json({ authorized: false, error: 'Login yoki maxfiy parol noto‘g‘ri!' });
+      return res.status(401).json({
+        success: false,
+        authorized: false,
+        error: 'Login yoki maxfiy parol noto‘g‘ri!'
+      });
     }
 
     failedAttemptsMap.delete(bucketKey);
-    const token = signToken({ admin: matchedAdmin, exp: Date.now() + 8 * 60 * 60 * 1000 });
-    const isProd = process.env.NODE_ENV === 'production';
+    const expTime = Date.now() + 12 * 60 * 60 * 1000; // 12 soatlik sessiya
+    const token = signToken({ admin: matchedAdmin, exp: expTime });
+    const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+
     res.setHeader(
       'Set-Cookie',
-      `qal_session=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800${isProd ? '; Secure' : ''}`
+      `qal_admin_session=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=43200${isProd ? '; Secure' : ''}`
     );
-    return res.status(200).json({ authorized: true, admin: matchedAdmin });
+
+    return res.status(200).json({
+      success: true,
+      authorized: true,
+      admin: matchedAdmin
+    });
   }
 
   return res.status(405).json({ error: 'Method Not Allowed' });
