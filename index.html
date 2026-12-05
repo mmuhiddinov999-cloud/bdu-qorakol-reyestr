@@ -668,8 +668,13 @@
       // Markaziy Baza (/api/data) va Sessiyani (/api/auth) yuklash
       const refreshCentralDatabase = async (showNotice = false) => {
         setIsRefreshingDb(true);
+        const ts = Date.now();
         try {
-          const authRes = await fetch('/api/auth', { method: 'GET', credentials: 'include' });
+          const authRes = await fetch(`/api/auth?t=${ts}`, {
+            method: 'GET',
+            credentials: 'include',
+            cache: 'no-store'
+          });
           if (authRes.ok) {
             const authData = await authRes.json();
             if (authData.authenticated && authData.admin) {
@@ -679,7 +684,11 @@
         } catch (e) {}
 
         try {
-          const res = await fetch('/api/data', { method: 'GET', credentials: 'include' });
+          const res = await fetch(`/api/data?t=${ts}`, {
+            method: 'GET',
+            credentials: 'include',
+            cache: 'no-store'
+          });
           if (!res.ok) {
             setDbSyncMode('local');
             setIsRefreshingDb(false);
@@ -702,7 +711,7 @@
             if (Array.isArray(d.admins) && d.admins.length > 0) setAdminsList(d.admins);
             if (Array.isArray(d.auditLogs)) setAuditLogs(d.auditLogs);
             if (typeof d.aiGuidelineText === 'string' && d.aiGuidelineText.trim()) setAiGuidelineText(d.aiGuidelineText);
-            if (showNotice) showToast('Bulutli baza ma’lumotlari yangilandi!');
+            if (showNotice) showToast('Bulutli baza ma’lumotlari muvaffaqiyatli yangilandi!');
           } else {
             setDbSyncMode('local');
           }
@@ -722,6 +731,7 @@
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
+            cache: 'no-store',
             body: JSON.stringify(actionPayload)
           });
           if (res.status === 401) {
@@ -734,7 +744,11 @@
             showToast(errJson.error || 'Ushbu amal uchun ruxsatingiz yetarli emas!');
             return false;
           }
-          if (!res.ok) return false;
+          if (!res.ok) {
+            const errJson = await res.json().catch(() => ({}));
+            if (errJson.error) showToast(errJson.error);
+            return false;
+          }
           const result = await res.json();
           if (result.mode === 'supabase') {
             setDbSyncMode('supabase');
@@ -746,7 +760,9 @@
             if (Array.isArray(result.students)) setStudents(mergeDuplicateStudentsList(result.students));
             if (Array.isArray(result.teachers)) setTeachers(result.teachers);
             if (Array.isArray(result.archivedTeachers)) setArchivedTeachers(result.archivedTeachers);
+            if (Array.isArray(result.graduatesArchive)) setGraduatesArchive(result.graduatesArchive);
             if (Array.isArray(result.pendingRequests)) setPendingRequests(result.pendingRequests);
+            if (Array.isArray(result.auditLogs)) setAuditLogs(result.auditLogs);
           }
           return true;
         } catch (err) {
@@ -754,7 +770,8 @@
         }
       };
 
-      const appendAuditLog = (actionText) => {
+      // Lokal jurnalni yangilash (parallel POST yubormasdan, chunki api/data.js har bir amalda o'zi yagona tranzaksiyada saqlaydi)
+      const appendAuditLog = (actionText, syncSeparately = false) => {
         const actorName = currentAdmin ? currentAdmin.fullName : 'Tizim Administratori';
         const logEntry = {
           id: 'LOG-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6),
@@ -762,8 +779,10 @@
           action: actionText,
           timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19)
         };
-        setAuditLogs((prev) => [logEntry, ...prev.slice(0, 49)]);
-        pushAtomicActionToCentralDb({ action: 'append_audit_log', logEntry });
+        setAuditLogs((prev) => [logEntry, ...prev.slice(0, 99)]);
+        if (syncSeparately) {
+          pushAtomicActionToCentralDb({ action: 'append_audit_log', logEntry });
+        }
       };
 
       // REYTING HISOBLASH
@@ -1045,7 +1064,7 @@
           const data = await res.json();
           if (res.ok && data.success) {
             if (Array.isArray(data.admins)) setAdminsList(data.admins);
-            appendAuditLog(`Yangi admin qo‘shildi: ${newAdminFullName.trim()} (${newAdminRoleInput})`);
+            appendAuditLog(`Yangi admin qo‘shildi: ${newAdminFullName.trim()} (${newAdminRoleInput})`, true);
             setNewAdminFullName('');
             setNewAdminLoginInput('');
             setNewAdminPasswordInput('');
@@ -1063,7 +1082,7 @@
         const delKey = `adm_${adm.id}`;
         if (confirmDeleteKey !== delKey) {
           setConfirmDeleteKey(delKey);
-          showToast(`"${adm.fullName}" adminini o‘chirish uchun tugmani yana bir marta bosing.`);
+          showToast(`"${adm.fullName}" admin profilini o‘chirish uchun tugmani yana bir marta bosing.`);
           setTimeout(() => setConfirmDeleteKey((prev) => (prev === delKey ? null : prev)), 4000);
           return;
         }
@@ -1081,7 +1100,7 @@
           const data = await res.json();
           if (res.ok && data.success) {
             if (Array.isArray(data.admins)) setAdminsList(data.admins);
-            appendAuditLog(`Admin o‘chirildi: ${adm.fullName} (${adm.role})`);
+            appendAuditLog(`Admin o‘chirildi: ${adm.fullName} (${adm.role})`, true);
             showToast(`${adm.fullName} adminlar ro‘yxatidan o‘chirildi.`);
           } else {
             showToast(data.error || 'Adminni o‘chirishda xatolik.');
@@ -1091,11 +1110,9 @@
         }
       };
 
-      // O'QUVCHI VA SERTIFIKAT QO'SHISH (4-QADAM: Tezkor ketma-ket kiritish rejimi bilan)
+      // O'QUVCHI VA SERTIFIKAT SAQLASH (YAGONA ATOMAR TRANZAKSIYA BILAN)
       const saveCertificateOrStudent = async (keepOpenForNext = false) => {
-        const rule = CERTIFICATE_RULES.find((r) => r.id === selectedRuleId);
-        if (!rule) return;
-
+        const rule = CERTIFICATE_RULES.find((r) => r.id === selectedRuleId) || CERTIFICATE_RULES[0];
         const cleanName = studentInputName.trim().replace(/\s+/g, ' ');
         if (!cleanName) {
           showToast('O‘quvchi F.I.Sh. kiritilishi shart!');
@@ -1152,12 +1169,14 @@
             const nextTeachers = newTeacherObj ? [...teachers, newTeacherObj] : teachers;
             setStudents(nextStudents);
             if (newTeacherObj) setTeachers(nextTeachers);
+            const logMsg = `Yangi o‘quvchi va sertifikat qo‘shildi: ${newStudent.name} (${newStudent.group}-guruh, +${rule.points} ball)`;
+            appendAuditLog(logMsg, false);
             await pushAtomicActionToCentralDb({
               action: 'add_student',
               student: newStudent,
-              newTeacher: newTeacherObj
+              newTeacher: newTeacherObj,
+              auditLogText: logMsg
             });
-            appendAuditLog(`Yangi o‘quvchi va sertifikat qo‘shildi: ${newStudent.name} (${newStudent.group}-guruh, +${rule.points} ball)`);
             showToast(
               keepOpenForNext
                 ? `✓ Saqlandi! Endi ${newStudent.name} ning keyingi sertifikatini kiriting.`
@@ -1203,13 +1222,15 @@
             const nextTeachers = newTeacherObj ? [...teachers, newTeacherObj] : teachers;
             setStudents(nextStudents);
             if (newTeacherObj) setTeachers(nextTeachers);
+            const logMsg = `${target.name} (${target.group}-guruh) profiliga yangi sertifikat qo‘shildi (+${rule.points} ball)`;
+            appendAuditLog(logMsg, false);
             await pushAtomicActionToCentralDb({
               action: 'add_certificate',
               studentId: target.id,
               certificate: certObj,
-              newTeacher: newTeacherObj
+              newTeacher: newTeacherObj,
+              auditLogText: logMsg
             });
-            appendAuditLog(`${target.name} (${target.group}-guruh) profiliga yangi sertifikat qo‘shildi (+${rule.points} ball)`);
             showToast(
               keepOpenForNext
                 ? `✓ +${rule.points} ball qo‘shildi! ${target.name} ning navbatdagi sertifikatini kiriting.`
@@ -1247,7 +1268,6 @@
         }
 
         if (keepOpenForNext) {
-          // O'quvchi F.I.Sh. va guruhi saqlanib qoladi, faqat sertifikat maydonlari tozalanadi
           setCertTitleInput('');
           setVerifyCodeInput('');
         } else {
@@ -1800,7 +1820,7 @@
         );
       };
 
-      // 3-QADAM: QAL-AI SUPER-ANALIZATOR BAZASI (O'QITUVCHILAR, O'QUVCHILAR, RAHBARIYAT, TARIX VA MAXFIYLIK QALQONI)
+      // 3-QADAM: QAL-AI 2.0 SUPER-ANALIZATOR BAZASI (OTM 189 BALL KALKULYATORI, O'QITUVCHILAR, O'QUVCHILAR, RAHBARIYAT VA MAXFIYLIK QALQONI)
       const buildLocalSmartReply = (question) => {
         const q = question.toLowerCase().trim();
         const normQ = normalizeFullName(question);
@@ -1810,7 +1830,22 @@
           return `🔒 **Axborot Xavfsizligi Qalqoni:**\nKechirasiz, platformaning xavfsizlik arxitekturasi, administrator login va parollari, server hamda ma’lumotlar bazasi konfiguratsiyasi maxfiy hisoblanadi.\n\nMen faqat **Buxoro davlat universiteti Qorako‘l akademik litseyi** tarixi, rahbariyati, o‘qituvchilari, 101–208 guruhlar, sertifikat ballari shkalasi va o‘quvchilarning ochiq reyting ko‘rsatkichlari bo‘yicha ma’lumot bera olaman.`;
         }
 
-        // 2. ANIQ BIR O'QITUVCHI (USTOZ) HAQIDA SO'ROV (Bazadan ism bo'yicha qidirish)
+        // 2. OTM 189.0 BALL VA DAVLAT GRANTI KALKULYATORI
+        if (
+          q.includes('189') ||
+          q.includes('kalkulyator') ||
+          q.includes('uzbmb') ||
+          q.includes('dtm') ||
+          q.includes('otmga kirish') ||
+          q.includes('grant ball') ||
+          q.includes('93 ball') ||
+          q.includes('63 ball') ||
+          q.includes('33 ball')
+        ) {
+          return `🧮 **OTM 189.0 Ball va Davlat Granti Kalkulyatori (UZBMB Rasmiy Qoidasi):**\n• **1-mutaxassislik fani (30 ta test × 3.1 ball = 93.0 ball):** Milliy sertifikat **A+ yoki A** daraja olinsa, imtihonsiz **100% maksimal 93.0 ball** beriladi (litsey reytingida **+55 / +45 ball**).\n• **2-mutaxassislik fani (30 ta test × 2.1 ball = 63.0 ball):** Milliy sertifikat **A+ / A** yoki chet tilidan **IELTS 6.5+ / CEFR B2+** olinsa, imtihonsiz **100% maksimal 63.0 ball** beriladi.\n• **3 ta majburiy fan — Ona tili, Matematika, O‘zbekiston tarixi (3 × 11.0 ball = 33.0 ball):** Majburiy fanlardan **A+ dan C gacha** har qanday darajadagi Milliy sertifikat olinsa, har bir fanga **100% maksimal 11.0 ball** (jami **33.0 ball**) beriladi (litsey reytingida har biri **+25 ball**).\n• **Jami maksimal natija:** \`93.0 + 63.0 + 33.0 = 189.0 ball\` (100% Davlat granti kafolati!).\n• **Litsey rekordi:** 2025–2026 o‘quv yilida litseyimizning **222 nafar bitiruvchisidan 222 nafari (100%)** talaba bo‘ldi va **60 nafari maksimal 189.0 ball** to‘pladi!`;
+        }
+
+        // 3. ANIQ BIR O'QITUVCHI (USTOZ) HAQIDA SO'ROV (Bazadan ism bo'yicha qidirish)
         const matchedTeacher = teacherRankings.find(
           (t) => t.name && (q.includes(t.name.toLowerCase()) || normQ.includes(normalizeFullName(t.name)))
         );
@@ -1824,55 +1859,54 @@
             });
           });
           return `👨‍🏫 **Fan Ustozi: ${matchedTeacher.name}**\n• **Bo‘limi:** ${matchedTeacher.department}\n• **Fani / Yo‘nalishi:** ${matchedTeacher.subject}${
-            matchedTeacher.personalCert ? `\n• **Shaxsiy sertifikati / Malaka toifasi:** 🏅 **${matchedTeacher.personalCert}**` : ''
+            matchedTeacher.personalCert ? `\n• **Shaxsiy sertifikati / Malaka toifasi:** **${matchedTeacher.personalCert}**` : ''
           }\n• **Sertifikat olgan shogirdlari:** ${matchedTeacher.studentsCount} nafar (${matchedTeacher.certsCount} ta tasdiqlangan sertifikat)\n• **Litsey reytingiga qo‘shgan jami hissasi:** **+${matchedTeacher.totalPoints} ball**${
             mentoredCerts.length > 0 ? `\n\n**Tayyorlagan shogirdlari va sertifikatlari:**\n${mentoredCerts.slice(0, 12).join('\n')}` : ''
           }`;
         }
 
-        // 3. ANIQ BIR O'QUVCHI HAQIDA SO'ROV (Bazadan ism yoki ID bo'yicha qidirish)
+        // 4. ANIQ BIR O'QUVCHI HAQIDA SO'ROV + SHAXSIY OTM 189 BALL HISOBI
         const matchedStudent = rankedStudents.find(
           (s) =>
             (s.name && (q.includes(s.name.toLowerCase()) || normQ.includes(normalizeFullName(s.name)))) ||
             (s.id && q.includes(s.id.toLowerCase()))
         );
         if (matchedStudent) {
-          const certLines = (matchedStudent.certificates || [])
+          const certs = matchedStudent.certificates || [];
+          const certLines = certs
             .map((c, idx) => `${idx + 1}. **${c.title}** [${c.code}] — **+${c.points} ball** (Kod: ${c.verifyCode}${c.teacherName ? `, Ustozi: ${c.teacherName}` : ''})`)
             .join('\n');
-          return `🎓 **O‘quvchi Akademik Ma’lumotnomasi: ${matchedStudent.name}**\n• **Litsey reytingidagi o‘rni:** **#${matchedStudent.rank}-o‘rin**\n• **Guruhi va bo‘limi:** ${matchedStudent.group}-guruh (${matchedStudent.course}, ${matchedStudent.department})\n• **Jami to‘plagan bali:** **${matchedStudent.totalPoints} ball** (${(matchedStudent.certificates || []).length} ta sertifikat)\n\n**Tasdiqlangan sertifikatlari:**\n${certLines || 'Hozircha sertifikat biriktirilmagan.'}`;
+
+          const hasIntlOlymp = certs.some((c) => c.code === 'A1');
+          const majorCertsCount = certs.filter((c) => ['A2', 'B1', 'B2', 'C1', 'C2', 'C3'].includes(c.code)).length;
+          const mandatoryCertsCount = Math.min(3, certs.filter((c) => c.code === 'M1').length);
+          let guaranteedOtm = 0;
+          if (hasIntlOlymp) {
+            guaranteedOtm = 189.0;
+          } else {
+            if (majorCertsCount >= 1) guaranteedOtm += 93.0;
+            if (majorCertsCount >= 2) guaranteedOtm += 63.0;
+            guaranteedOtm += mandatoryCertsCount * 11.0;
+          }
+
+          return `🎓 **O‘quvchi Akademik Ma’lumotnomasi: ${matchedStudent.name}**\n• **Litsey reytingidagi o‘rni:** **#${matchedStudent.rank}-o‘rin**\n• **Guruhi va bo‘limi:** ${matchedStudent.group}-guruh (${matchedStudent.course}, ${matchedStudent.department})\n• **Litsey reyting bali:** **${matchedStudent.totalPoints} ball** (${certs.length} ta sertifikat)\n• **OTM 189.0 ball shkalasi bo‘yicha kafolatlangan imtiyozi:** **${guaranteedOtm.toFixed(1)} / 189.0 ball**${hasIntlOlymp ? ' (Imtihonsiz 100% Davlat Granti!)' : ''}\n\n**Tasdiqlangan sertifikatlari:**\n${certLines || 'Hozircha sertifikat biriktirilmagan.'}`;
         }
 
-        // 4. ANIQ BIR GURUH RAQAMI HAQIDA SO'ROV (masalan: 101, 105, 204)
-        const groupMatch = q.match(/\b(10[1-9]|20[1-9])\b/);
-        if (groupMatch) {
-          const gCode = groupMatch[1];
-          const gStat = groupStats.find((g) => g.code === gCode);
-          if (gStat) {
-            const grpStudents = rankedStudents.filter((s) => s.group === gCode);
-            const topThreeInGrp = grpStudents
-              .slice(0, 5)
-              .map((s, i) => `${i + 1}. **${s.name}** — **${s.totalPoints} ball** (${(s.certificates || []).length} ta sertifikat)`)
+        // 5. ANIQ BIR GURUH RAQAMI HAQIDA SO'ROV (masalan: 101, 105, 204)
+        const groupCodeMatch = q.match(/\b(10[1-9]|20[1-9])\b/);
+        if (groupCodeMatch) {
+          const gCode = groupCodeMatch[1];
+          const grpStat = groupStats.find((g) => g.code === gCode);
+          if (grpStat) {
+            const grpStudentsList = rankedStudents
+              .filter((s) => s.group === gCode)
+              .slice(0, 8)
+              .map((s, idx) => `${idx + 1}. **${s.name}** — ${s.totalPoints} ball (${(s.certificates || []).length} ta sertifikat)`)
               .join('\n');
-            return `🏫 **${gStat.code}-Guruh Rasmiy Statistikasi (${gStat.course}, ${gStat.department}):**\n• **Faol o‘quvchilar soni:** ${gStat.studentsCount} nafar\n• **Jami sertifikatlar:** ${gStat.certsCount} ta\n• **Guruhning umumiy bali:** **${gStat.totalPoints} ball** (O‘rtacha: ${gStat.avgPoints} ball)\n• **Guruh yetakchisi:** **${gStat.topStudent}**${
-              topThreeInGrp ? `\n\n**Guruhning yetakchi o‘quvchilari:**\n${topThreeInGrp}` : ''
+            return `🏫 **${grpStat.code}-Guruh Rasmiy Ma’lumotnomasi (${grpStat.course}, ${grpStat.department}):**\n• **Jami ball:** **${grpStat.totalPoints} ball** (O‘rtacha: ${grpStat.avgPoints} ball)\n• **Faol o‘quvchilar:** ${grpStat.studentsCount} nafar (${grpStat.certsCount} ta sertifikat)\n• **Guruh yetakchisi:** **${grpStat.topStudent}** (${grpStat.topStudentPoints} ball)${
+              grpStudentsList ? `\n\n**Guruhning yetakchi o‘quvchilari:**\n${grpStudentsList}` : ''
             }`;
           }
-        }
-
-        // 5. UMUMIY O'QITUVCHILAR (USTOZLAR) REYTINGI VA PEDAGOGIK JAMOA HAQIDA SO'ROV
-        if (q.includes('ustoz') || q.includes('o\'qituvchi') || q.includes('oqituvchi') || q.includes('domla') || q.includes('pedagog')) {
-          const teachersListText =
-            teacherRankings.length > 0
-              ? teacherRankings
-                  .slice(0, 10)
-                  .map(
-                    (t, i) =>
-                      `${i + 1}. **${t.name}** (${t.department}, ${t.subject}) — **+${t.totalPoints} ball** (${t.certsCount} ta sertifikat, ${t.studentsCount} nafar shogird)`
-                  )
-                  .join('\n')
-              : 'Hozirda yangi o‘quv yili bo‘yicha ustozlar va ularning sertifikat olgan shogirdlari elektron bazaga kiritilmoqda.';
-          return `👨‍🏫 **BDU Qorako‘l Akademik Litseyi Ustozlari va Pedagogik Salohiyati:**\n• **Rahbariyat:** Litsey direktori — **G‘olibjon Jumaqulov**, O‘quv ishlari bo‘yicha direktor o‘rinbosari — **Erkin Mustafoyevich Muxtorov** (p.f.d.).\n• **Metodika:** Litseyda mashhur **"Qorako‘l maktabi"**ning *"Ustoz-shogird"* an’anasi asosida A+ va A darajali sertifikatga ega fan o‘qituvchilari dars beradi.\n\n**Reyestrdagi Yetakchi Fan Ustozlari (${academicYear}):**\n${teachersListText}`;
         }
 
         // 6. LITSEY RAHBARIYATI, DIREKTORI VA ASOSCHISI (TO'XTAMUROD JUMAYEV) HAQIDA
@@ -1948,6 +1982,13 @@
       const handleAskAi = async (customText) => {
         const promptText = (customText || aiInput).trim();
         if (!promptText) return;
+
+        // Multi-turn suhbat xotirasi uchun oldingi xabarlarni yig'ish
+        const historyPayload = aiMessages
+          .filter((m) => m.id !== 'welcome')
+          .slice(-8)
+          .map((m) => ({ role: m.role, text: m.text }));
+
         setAiMessages((prev) => [...prev, { id: 'u-' + Date.now(), role: 'user', text: promptText }]);
         setAiInput('');
 
@@ -1992,6 +2033,7 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               prompt: promptText,
+              history: historyPayload,
               systemInstruction: `${aiGuidelineText}\n\nJORIY O'QUV YILI: ${academicYear}\n\nUSTOZLAR (O'QITUVCHILAR) REYTINGI:\n${liveTeachersContext || 'Ustozlar kiritilmoqda.'}\n\nJONLI O'QUVCHILAR REYTINGI:\n${liveContext || 'Hozircha o‘quvchilar kiritilmoqda.'}\n\nGURUHLAR REYTINGI:\n${liveGroupsContext}`
             })
           });
@@ -2010,6 +2052,24 @@
           setAiMessages((prev) => [...prev, { id: 'a-' + Date.now(), role: 'assistant', text: fallbackReply }]);
           setIsAiLoading(false);
         }, 250);
+      };
+
+      const handleCopyAiReply = (text) => {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text);
+          showToast('QAL-AI javobi nusxalandi!');
+        }
+      };
+
+      const handleResetAiChat = () => {
+        setAiMessages([
+          {
+            id: 'welcome',
+            role: 'assistant',
+            text: 'Assalomu alaykum! Men Buxoro davlat universiteti Qorako‘l akademik litseyining rasmiy 24/7 QAL-AI 2.0 intellektual maslahatchisiman.\n\nLitseyimiz tarixi va xalqaro olimpiada yutuqlari, OTM 189.0 ball grant kalkulyatori, 5 ta bo‘lim (101–208 guruhlar), Asosiy va Majburiy fan sertifikatlari hamda jonli reyting yetakchilari haqida istalgan savolingizni bering!'
+          }
+        ]);
+        showToast('Suhbat tarixi tozalandi.');
       };
 
       const totalCertificatesCount = useMemo(
@@ -2058,10 +2118,16 @@
                   type="button"
                   onClick={() => refreshCentralDatabase(true)}
                   disabled={isRefreshingDb}
-                  className="btn-apple px-2.5 py-0.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-full text-[10px] font-mono cursor-pointer"
+                  className="btn-apple inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-full text-[10px] font-mono cursor-pointer"
                   title="Markaziy bulutli bazadan eng so'nggi ma'lumotlarni yangilash"
                 >
-                  {isRefreshingDb ? '⟳ Yangilanmoqda...' : '🔄 Yangilash'}
+                  <svg className={`w-3 h-3 text-amber-400 ${isRefreshingDb ? 'animate-spin' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                    <path d="M3 3v5h5" />
+                    <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+                    <path d="M16 16h5v5" />
+                  </svg>
+                  <span>{isRefreshingDb ? 'Yangilanmoqda...' : 'Yangilash'}</span>
                 </button>
               </div>
 
@@ -2605,16 +2671,30 @@
                                       <button
                                         type="button"
                                         onClick={(e) => { e.stopPropagation(); openEditStudentModal(st); }}
-                                        className="btn-apple px-2.5 py-1.5 bg-white hover:bg-amber-100 text-slate-700 border border-slate-300 rounded-full text-xs font-bold cursor-pointer"
+                                        className="btn-apple p-1.5 bg-white hover:bg-amber-100 text-slate-700 border border-slate-300 rounded-full text-xs font-bold cursor-pointer"
+                                        title="O'quvchini tahrirlash"
                                       >
-                                        ✎
+                                        <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                                          <path d="M12 20h9" />
+                                          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                                        </svg>
                                       </button>
                                       <button
                                         type="button"
                                         onClick={(e) => { e.stopPropagation(); handleDeleteStudent(st.id, st.name); }}
-                                        className="btn-apple px-2.5 py-1.5 bg-red-50 hover:bg-red-600 hover:text-white text-red-700 border border-red-200 rounded-full text-xs font-bold cursor-pointer"
+                                        className="btn-apple px-2.5 py-1.5 bg-red-50 hover:bg-red-600 hover:text-white text-red-700 border border-red-200 rounded-full text-xs font-bold cursor-pointer inline-flex items-center gap-1"
+                                        title="O'quvchini o'chirish"
                                       >
-                                        {confirmDeleteKey === `st_${st.id}` ? '⚠️' : '🗑'}
+                                        {confirmDeleteKey === `st_${st.id}` ? (
+                                          <span className="text-[10px] font-mono">Tasdiqlash?</span>
+                                        ) : (
+                                          <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                                            <polyline points="3 6 5 6 21 6" />
+                                            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                                            <path d="M10 11v6" />
+                                            <path d="M14 11v6" />
+                                          </svg>
+                                        )}
                                       </button>
                                     </>
                                   )}
@@ -2830,9 +2910,13 @@
                               <button
                                 type="button"
                                 onClick={() => handleDeleteTeacher(t.name)}
-                                className="btn-apple px-3 py-1 bg-red-50 hover:bg-red-600 hover:text-white text-red-700 border border-red-200 rounded-full text-[11px] font-sans font-bold cursor-pointer"
+                                className="btn-apple px-3 py-1 bg-red-50 hover:bg-red-600 hover:text-white text-red-700 border border-red-200 rounded-full text-[11px] font-sans font-bold cursor-pointer inline-flex items-center gap-1.5"
                               >
-                                {confirmDeleteKey === `tch_${t.name}` ? '⚠️ Tasdiqlash?' : '🗑 O‘chirish'}
+                                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                                  <polyline points="3 6 5 6 21 6" />
+                                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                                </svg>
+                                <span>{confirmDeleteKey === `tch_${t.name}` ? 'Tasdiqlash?' : 'O‘chirish'}</span>
                               </button>
                             )}
                           </div>
@@ -2850,58 +2934,65 @@
                 <div className="bg-[#0B192C] text-white px-6 py-5 border-b-2 border-amber-500">
                   <span className="text-xs font-mono text-amber-400 uppercase">RASMIY BAHOLASH MEZONI</span>
                   <h3 className="text-xl font-display font-extrabold mt-0.5">
-                    Asosiy (Mutaxassislik) va Majburiy Fan Sertifikatlari Ballar Shkalasi
+                    Asosiy va Majburiy Fan Sertifikatlari Ballar Shkalasi
                   </h3>
-                  <p className="text-xs text-slate-300 mt-1">
-                    * Majburiy fan sertifikati (Ona tili, Matematika, O‘zbekiston tarixi) darajasidan (A+ dan C gacha) qat’i nazar kirish imtihonida 100% maksimal ball bergani sababli yagona +25 ball bilan baholanadi.
-                  </p>
                 </div>
-
-                <div className="p-6 divide-y divide-slate-200/80">
-                  {CERTIFICATE_RULES.map((rule) => (
-                    <div key={rule.id} className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="px-3 py-0.5 rounded-full bg-[#0B192C] text-amber-400 font-mono text-xs font-bold">
-                            KOD: {rule.code}
-                          </span>
-                          <span className={`px-3 py-0.5 rounded-full text-xs font-bold ${
-                            rule.code === 'M1'
-                              ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
-                              : 'bg-amber-100 text-amber-900'
-                          }`}>
-                            {rule.subjectType}
-                          </span>
-                        </div>
-                        <h4 className="font-display font-bold text-base text-[#0B192C] pt-0.5">{rule.name}</h4>
-                        <p className="text-xs text-slate-600">{rule.privilege}</p>
-                      </div>
-                      <div className="px-5 py-2.5 rounded-full bg-[#0B192C] text-amber-400 font-mono font-extrabold text-sm shrink-0 text-center shadow-sm">
-                        +{rule.points} BALL
-                      </div>
-                    </div>
-                  ))}
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-sm">
+                    <thead>
+                      <tr className="bg-slate-100 text-slate-700 border-b border-slate-200 text-xs font-mono uppercase">
+                        <th className="py-3.5 px-4">Kod</th>
+                        <th className="py-3.5 px-4">Fan va Sertifikat Yo‘nalishi</th>
+                        <th className="py-3.5 px-4">Sertifikat va Olimpiada Darajasi</th>
+                        <th className="py-3.5 px-4">Beriladigan Imtiyoz</th>
+                        <th className="py-3.5 px-4 text-right">Reyting Bali</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200/80">
+                      {CERTIFICATE_RULES.map((r) => (
+                        <tr key={r.id} className={r.code === 'M1' ? 'bg-emerald-50/70' : 'bg-white/70 hover:bg-white'}>
+                          <td className="py-4 px-4 font-mono font-bold text-[#0B192C]">{r.code}</td>
+                          <td className="py-4 px-4">
+                            <span className={`px-3 py-1 rounded-full text-xs font-bold ${
+                              r.code === 'M1'
+                                ? 'bg-emerald-700 text-white'
+                                : 'bg-[#0B192C] text-amber-400'
+                            }`}>
+                              {r.subjectType}
+                            </span>
+                          </td>
+                          <td className="py-4 px-4 font-display font-bold text-[#0B192C]">{r.name}</td>
+                          <td className="py-4 px-4 text-xs text-slate-600">{r.privilege}</td>
+                          <td className="py-4 px-4 text-right font-mono font-black text-lg text-emerald-700">
+                            +{r.points} ball
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               </div>
             )}
 
-            {/* TAB 5: QAL-AI MASLAHATCHI (2-QADAM: BOYITILGAN BILIM VA MAXFIYLIK QALQONI) */}
+            {/* TAB 5: QAL-AI 2.0 MASLAHATCHI (SUHBAT XOTIRASI + OTM 189 BALL KALKULYATORI + MONOXROM SVG IKONKALAR) */}
             {activeTab === 'ai_guide' && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 <div className="lg:col-span-5 space-y-4">
                   <div className="bg-[#0B192C] text-white p-6 rounded-3xl space-y-3 shadow-lg">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-mono text-amber-400 uppercase font-bold">QAL-AI 24/7 HIMOYALANGAN REJIM</span>
-                      <span className="px-2.5 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700 text-[10px] font-mono">
-                        🛡️ Anti-Leak Shield Faol
+                      <span className="text-xs font-mono text-amber-400 uppercase font-bold">QAL-AI 2.0 • MULTI-TURN ENGINE</span>
+                      <span className="px-2.5 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700 text-[10px] font-mono inline-flex items-center gap-1">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                        Anti-Leak Shield
                       </span>
                     </div>
-                    <h3 className="font-display font-bold text-lg">Litsey Ensiklopedik Maslahatchisi</h3>
+                    <h3 className="font-display font-bold text-lg">Litsey Ensiklopedik Maslahatchisi va Grant Kalkulyatori</h3>
                     <p className="text-xs text-slate-300 leading-relaxed">
-                      Litseyimiz tarixi, xalqaro olimpiada yutuqlari, 101–208 guruhlar, Asosiy va Majburiy fan sertifikatlari hamda jonli reyting yetakchilari bo‘yicha savollarga javob beradi.
+                      Litseyimiz tarixi, rahbariyati, ustozlar va o‘quvchilar reytingi, 101–208 guruhlar hamda OTM 189.0 ball grant imtiyozlarini suhbat xotirasi asosida tahlil qiladi.
                     </p>
                     <div className="space-y-2 pt-2">
                       {[
+                        'OTM 189.0 ball va Davlat granti kalkulyatori qanday hisoblanadi (93 + 63 + 33 ball)?',
                         'BDU Qorako‘l akademik litseyi asoschisi To‘xtamurod Jumayev va 100% OTM rekordlari haqida aytib ber',
                         'Litsey rahbariyati va fan o‘qituvchilari (ustozlar reytingi) haqida ma’lumot ber',
                         'Litseyda hozir kimlar Top yetakchi o‘quvchilar va yetakchi guruh qaysi?',
@@ -2955,24 +3046,58 @@
                   )}
                 </div>
 
-                <div className="lg:col-span-7 glass-apple rounded-3xl flex flex-col h-[520px] overflow-hidden">
+                <div className="lg:col-span-7 glass-apple rounded-3xl flex flex-col h-[540px] overflow-hidden">
                   <div className="bg-[#0B192C] text-white px-5 py-3.5 font-display font-bold text-sm flex items-center justify-between">
-                    <span>QAL-AI Rasmiy Muloqot Oynasi</span>
-                    <span className="text-[11px] font-mono text-amber-400">{academicYear} o‘quv yili</span>
+                    <div className="flex items-center gap-2">
+                      <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
+                      <span>QAL-AI 2.0 Rasmiy Muloqot Oynasi</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] font-mono text-amber-400 hidden sm:inline">{academicYear}</span>
+                      <button
+                        type="button"
+                        onClick={handleResetAiChat}
+                        className="btn-apple inline-flex items-center gap-1.5 px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-full text-[11px] font-mono cursor-pointer"
+                        title="Suhbat tarixini tozalash"
+                      >
+                        <svg className="w-3.5 h-3.5 text-slate-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M3 6h18" />
+                          <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                        </svg>
+                        <span>Tozalash</span>
+                      </button>
+                    </div>
                   </div>
                   <div ref={aiChatContainerRef} className="flex-1 p-5 overflow-y-auto space-y-3 bg-slate-50/70">
                     {aiMessages.map((m) => (
                       <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                        <div className={`max-w-[85%] p-3.5 rounded-2xl text-xs leading-relaxed whitespace-pre-line ${
+                        <div className={`max-w-[86%] p-3.5 rounded-2xl text-xs leading-relaxed ${
                           m.role === 'user'
-                            ? 'bg-[#0B192C] text-white shadow-sm'
+                            ? 'bg-[#0B192C] text-white shadow-sm whitespace-pre-line'
                             : 'bg-white text-slate-900 border border-slate-200 shadow-sm'
                         }`}>
-                          {m.text}
+                          <div className="whitespace-pre-line">{m.text}</div>
+                          {m.role === 'assistant' && (
+                            <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-end">
+                              <button
+                                type="button"
+                                onClick={() => handleCopyAiReply(m.text)}
+                                className="inline-flex items-center gap-1 text-[10px] font-mono text-slate-500 hover:text-[#0B192C] cursor-pointer"
+                                title="Javobni nusxalash"
+                              >
+                                <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                                </svg>
+                                <span>Nusxalash</span>
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </div>
                     ))}
-                    {isAiLoading && <div className="text-xs font-mono text-slate-500">Javob tayyorlanmoqda...</div>}
+                    {isAiLoading && <div className="text-xs font-mono text-slate-500">QAL-AI 2.0 javob tayyorlamoqda...</div>}
                   </div>
                   <form
                     onSubmit={(e) => { e.preventDefault(); handleAskAi(); }}
@@ -2982,7 +3107,7 @@
                       type="text"
                       value={aiInput}
                       onChange={(e) => setAiInput(e.target.value)}
-                      placeholder="Litsey tarixi, guruhlar yoki ballar haqida savolingizni yozing..."
+                      placeholder="Litsey tarixi, OTM 189 ball kalkulyatori, ustozlar yoki guruhlar haqida so‘rang..."
                       className="input-apple flex-1 px-4 py-2.5 text-xs"
                     />
                     <button type="submit" className="btn-apple px-5 py-2.5 bg-[#0B192C] text-amber-400 rounded-full font-display font-bold text-xs cursor-pointer">
@@ -3160,7 +3285,7 @@
 
                       <div>
                         <div className="text-xs font-display font-bold text-slate-700 mb-2.5">
-                          Mavjud Guruhlar ({groups.length} ta) — Tahrirlash (`✎`) yoki O‘chirish (`🗑`):
+                          Mavjud Guruhlar ({groups.length} ta) — Tahrirlash yoki O‘chirish:
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-72 overflow-y-auto pr-1">
                           {groups.map((grp) => (
@@ -3178,18 +3303,28 @@
                                 <button
                                   type="button"
                                   onClick={() => openEditGroupModal(grp)}
-                                  className="btn-apple px-2.5 py-1 bg-slate-100 hover:bg-amber-100 text-slate-800 rounded-full text-[11px] font-bold cursor-pointer"
+                                  className="btn-apple p-1.5 bg-slate-100 hover:bg-amber-100 text-slate-800 rounded-full text-[11px] font-bold cursor-pointer"
                                   title="Guruhni tahrirlash"
                                 >
-                                  ✎
+                                  <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                                    <path d="M12 20h9" />
+                                    <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                                  </svg>
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => handleDeleteGroup(grp.code)}
-                                  className="btn-apple px-2.5 py-1 bg-red-50 hover:bg-red-600 hover:text-white text-red-700 rounded-full text-[11px] font-bold cursor-pointer"
+                                  className="btn-apple px-2 py-1 bg-red-50 hover:bg-red-600 hover:text-white text-red-700 rounded-full text-[11px] font-bold cursor-pointer inline-flex items-center"
                                   title="Guruhni o'chirish"
                                 >
-                                  {confirmDeleteKey === `grp_${grp.code}` ? '⚠️' : '🗑'}
+                                  {confirmDeleteKey === `grp_${grp.code}` ? (
+                                    <span className="text-[10px] font-mono">Tasdiq?</span>
+                                  ) : (
+                                    <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                                      <polyline points="3 6 5 6 21 6" />
+                                      <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                                    </svg>
+                                  )}
                                 </button>
                               </div>
                             </div>
@@ -3337,10 +3472,17 @@
                                   <button
                                     type="button"
                                     onClick={() => handleDeleteAdminAccount(adm)}
-                                    className="btn-apple px-2.5 py-0.5 bg-red-50 hover:bg-red-600 hover:text-white text-red-700 border border-red-200 rounded-full text-[10px] font-bold cursor-pointer"
+                                    className="btn-apple px-2.5 py-1 bg-red-50 hover:bg-red-600 hover:text-white text-red-700 border border-red-200 rounded-full text-[10px] font-bold cursor-pointer inline-flex items-center gap-1"
                                     title="Adminni o'chirish"
                                   >
-                                    {confirmDeleteKey === `adm_${adm.id}` ? '⚠️ O‘chirilsinmi?' : '🗑'}
+                                    {confirmDeleteKey === `adm_${adm.id}` ? (
+                                      <span>O‘chirilsinmi?</span>
+                                    ) : (
+                                      <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                                        <polyline points="3 6 5 6 21 6" />
+                                        <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                                      </svg>
+                                    )}
                                   </button>
                                 )}
                               </div>
@@ -3704,16 +3846,28 @@
                                   setEditingCert({ studentId: selectedStudentModal.id, cert: c });
                                   setEditCertTitle(c.title);
                                 }}
-                                className="btn-apple px-2.5 py-1 bg-white hover:bg-amber-100 text-slate-700 border border-slate-300 rounded-full text-[11px] font-bold cursor-pointer"
+                                className="btn-apple p-1.5 bg-white hover:bg-amber-100 text-slate-700 border border-slate-300 rounded-full text-[11px] font-bold cursor-pointer"
+                                title="Sertifikatni tahrirlash"
                               >
-                                ✎
+                                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                                  <path d="M12 20h9" />
+                                  <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                                </svg>
                               </button>
                               <button
                                 type="button"
                                 onClick={() => handleDeleteCertificate(selectedStudentModal.id, c.id, c.title)}
-                                className="btn-apple px-2.5 py-1 bg-red-50 hover:bg-red-600 hover:text-white text-red-700 border border-red-200 rounded-full text-[11px] font-bold cursor-pointer"
+                                className="btn-apple px-2.5 py-1 bg-red-50 hover:bg-red-600 hover:text-white text-red-700 border border-red-200 rounded-full text-[11px] font-bold cursor-pointer inline-flex items-center gap-1"
+                                title="Sertifikatni o'chirish"
                               >
-                                {confirmDeleteKey === `cert_${c.id}` ? '⚠️ O‘chirilsinmi?' : '🗑'}
+                                {confirmDeleteKey === `cert_${c.id}` ? (
+                                  <span>O‘chirilsinmi?</span>
+                                ) : (
+                                  <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                                    <polyline points="3 6 5 6 21 6" />
+                                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                                  </svg>
+                                )}
                               </button>
                             </div>
                           )}
