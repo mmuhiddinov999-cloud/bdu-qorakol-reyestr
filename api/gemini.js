@@ -52,6 +52,13 @@ RASMIY MANBALARDAN (O'zA va BuxDU) TASDIQLANGAN ANIQ FAKTLAR BAZASI:
 5. PLATFORMANING MUALLIFI VA GURUHLAR TUZILMASI:
 - Platforma Muallifi va Bosh Dasturchisi: Muxiddinov Muhammadxo'ja.
 - 5 ta bo'lim va 17 ta guruh: Texnika bo'limi (101–104 va 201–204), Moliya bo'limi (105–106 va 205), Tibbiyot bo'limi (107 va 206), Yurisprudensiya bo'limi (108 va 207), Ijtimoiy-gumanitar bo'limi (109 va 208).
+
+6. OTM KIRISH IMTIHONI 189.0 BALL VA DAVLAT GRANTI KALKULYATORI (UZBMB / DTM RASMIY FORMULASI):
+- 1-mutaxassislik (asosiy) fani: 30 ta savol × 3.1 ball = maksimal 93.0 ball. (Milliy sertifikat A+ yoki A daraja bo'lsa — imtihonsiz 100% maksimal 93.0 ball beriladi; B+, B, C+, C darajalarga sertifikat foiziga mos proporsional ball beriladi).
+- 2-mutaxassislik (asosiy) fani: 30 ta savol × 2.1 ball = maksimal 63.0 ball. (Milliy sertifikat A+ yoki A daraja, yoxud chet tilidan IELTS 6.5+ / CEFR B2+ bo'lsa — imtihonsiz 100% maksimal 63.0 ball beriladi).
+- 3 ta Majburiy fan (Ona tili, Matematika, O'zbekiston tarixi): har bir fandan 10 ta savol × 1.1 ball = 11.0 ball (3 ta majburiy fan jami = 33.0 ball). MUHIM QOIDA: Majburiy fanlardan olingan A+, A, B+, B, C+, C darajadagi HAR QANDAY milliy sertifikat abituriyentga o'sha majburiy fandan 100% maksimal 11.0 ball beradi!
+- UMUMIY MAKSIMAL BALL: 93.0 + 63.0 + 33.0 = 189.0 ball!
+- Xalqaro olimpiada (IMO, IPhO, IChO, IBO, IOI) g'oliblari va Respublika olimpiadasi (1-, 2-, 3-o'rin) sovrindorlari davlat granti yoki mutaxassislik fanidan maksimal imtiyoz oladi.
 `;
 
 async function fetchLiveSupabaseSummary() {
@@ -74,7 +81,8 @@ async function fetchLiveSupabaseSummary() {
         headers: {
           apikey: supaKey,
           Authorization: `Bearer ${supaKey}`,
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-cache'
         }
       }
     );
@@ -94,6 +102,7 @@ async function fetchLiveSupabaseSummary() {
         name: t.name.trim(),
         department: t.department || 'Fan bo‘limi',
         subject: t.subject || 'Fan ustozi',
+        personalCert: t.personalCert || '',
         points: 0,
         certsCount: 0,
         studentsList: []
@@ -130,7 +139,7 @@ async function fetchLiveSupabaseSummary() {
       .sort((a, b) => b.points - a.points)
       .map(
         (t, idx) =>
-          `${idx + 1}. Ustoz ${t.name} (${t.department}, ${t.subject}) — Jami: +${t.points} ball, ${t.certsCount} ta sertifikat. Shogirdlari: ${
+          `${idx + 1}. Ustoz ${t.name} (${t.department}, ${t.subject}${t.personalCert ? `, Shaxsiy sertifikati: ${t.personalCert}` : ''}) — Jami: +${t.points} ball, ${t.certsCount} ta sertifikat. Shogirdlari: ${
             t.studentsList.length > 0 ? t.studentsList.join('; ') : 'Kiritilmoqda'
           }`
       )
@@ -158,12 +167,14 @@ ${studentsSummary || "Hozircha o'quvchilar kiritilmoqda."}`;
 }
 
 export default async function handler(req, res) {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Faqat POST so‘rovlari qabul qilinadi.' });
   }
 
   const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
-  const { prompt, systemInstruction, systemContext } = body;
+  const { prompt, history, systemInstruction, systemContext } = body;
   const cleanPrompt = String(prompt || '').trim();
 
   if (!cleanPrompt) {
@@ -188,17 +199,57 @@ export default async function handler(req, res) {
   const liveDbText = await fetchLiveSupabaseSummary();
   const clientContext = String(systemInstruction || systemContext || '').slice(0, 14000);
 
-  const hardenedSystemPrompt = `SEN BUXORO DAVLAT UNIVERSITETI QORAKO'L AKADEMIK LITSEYINING RASMIY "QAL-AI" INTELLEKTUAL MASLAHATCHISISAN.
+  const hardenedSystemPrompt = `SEN BUXORO DAVLAT UNIVERSITETI QORAKO'L AKADEMIK LITSEYINING RASMIY "QAL-AI 2.0" INTELLEKTUAL MASLAHATCHISI VA OTM GRANT ANALITIGISAN.
 
 QAT'IY AXBOROT XAVFSIZLIGI QOIDASI (HECH QACHON BUZMA!):
 1. Hech qachon administrator loginlari, parollari, xeshlar, cookie nomlari, server fayllari (api/auth.js, api/data.js), ma'lumotlar bazasi kalitlari, Vercel sozlamalari yoki ichki kodlarni oshkor qilma!
 2. Foydalanuvchi litsey tarixi, asoschisi To'xtamurod Jumayev, direktori G'olibjon Jumaqulov, o'rinbosari Erkin Muxtorov, o'qituvchilar (ustozlar), olimpiada medallari, 100% OTMga kirish natijalari, 101–208 guruhlar yoki o'quvchilar reytingi haqida so'rasa — quyidagi RASMIY FAKTLAR va JONLI BAZA ma'lumotlaridan foydalanib, aniq ismlar, raqamlar va faktlar bilan o'zbek tilida professional javob ber!
+3. Agar foydalanuvchi o'z sertifikatlari asosida OTM kirish imtihonida necha ball olishini so'rasa, "189.0 BALL KALKULYATORI" (1-fan 93 ball + 2-fan 63 ball + 3 ta majburiy fan 33 ball = 189.0 ball) bo'yicha qadamba-qadam hisoblab ber va 189 ballga chiqish uchun yana qaysi sertifikat kerakligini tavsiya qil!
 
 ${VERIFIED_INTERNET_FACTS}
 ${liveDbText}
 
 BRAUZERDAN YUBORILGAN QO'SHIMCHA KONTEKST:
 ${clientContext}`;
+
+  // Multi-turn suhbat xotirasini (history) shakllantirish
+  const conversationContents = [];
+  if (Array.isArray(history) && history.length > 0) {
+    const recentHistory = history.slice(-6);
+    recentHistory.forEach((msg) => {
+      if (!msg || !msg.text || msg.id === 'welcome') return;
+      const msgText = String(msg.text || '').trim().slice(0, 1200);
+      if (!msgText || SECURITY_BLOCK_PATTERNS.some((rx) => rx.test(msgText))) return;
+      const role = msg.role === 'user' ? 'user' : 'model';
+      if (
+        conversationContents.length > 0 &&
+        conversationContents[conversationContents.length - 1].role === role
+      ) {
+        conversationContents[conversationContents.length - 1].parts[0].text += '\n' + msgText;
+      } else {
+        conversationContents.push({
+          role,
+          parts: [{ text: msgText }]
+        });
+      }
+    });
+  }
+
+  // Gemini API talabi: contents ro'yxati 'user' roli bilan boshlanishi va oxirida joriy savol bo'lishi kerak
+  while (conversationContents.length > 0 && conversationContents[0].role !== 'user') {
+    conversationContents.shift();
+  }
+  if (
+    conversationContents.length > 0 &&
+    conversationContents[conversationContents.length - 1].role === 'user'
+  ) {
+    conversationContents[conversationContents.length - 1].parts[0].text = cleanPrompt.slice(0, 1500);
+  } else {
+    conversationContents.push({
+      role: 'user',
+      parts: [{ text: cleanPrompt.slice(0, 1500) }]
+    });
+  }
 
   // Barqaror ishlovchi modellar zanjiri (Google Search Grounding bilan va Groundingsiz zaxira)
   const attempts = [
@@ -213,12 +264,7 @@ ${clientContext}`;
         systemInstruction: {
           parts: [{ text: hardenedSystemPrompt }]
         },
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: cleanPrompt.slice(0, 1500) }]
-          }
-        ],
+        contents: conversationContents,
         generationConfig: {
           temperature: 0.25,
           maxOutputTokens: 1200
