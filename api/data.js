@@ -105,15 +105,36 @@ function ensureTeacherInList(teachersList, archivedList, teacherObj) {
       subject: teacherObj.subject || 'Fan ustozi',
       personalCert: String(teacherObj.personalCert || '').trim().slice(0, 140)
     });
-  } else if (teacherObj.personalCert && String(teacherObj.personalCert).trim()) {
+  } else {
     list[existingIdx] = {
       ...list[existingIdx],
-      department: teacherObj.department || list[existingIdx].department,
-      subject: teacherObj.subject || list[existingIdx].subject,
-      personalCert: String(teacherObj.personalCert).trim().slice(0, 140)
+      department: teacherObj.department || list[existingIdx].department || 'Texnika bo‘limi',
+      subject:
+        teacherObj.subject && teacherObj.subject !== 'Fan ustozi'
+          ? teacherObj.subject
+          : list[existingIdx].subject || 'Fan ustozi',
+      personalCert:
+        teacherObj.personalCert && String(teacherObj.personalCert).trim()
+          ? String(teacherObj.personalCert).trim().slice(0, 140)
+          : list[existingIdx].personalCert || ''
     };
   }
   return list;
+}
+
+function recordServerAuditLog(state, adminSession, customLogText) {
+  if (!customLogText || !String(customLogText).trim()) return;
+  const actorName =
+    adminSession && adminSession.admin && adminSession.admin.fullName
+      ? adminSession.admin.fullName
+      : 'Tizim Administratori';
+  const entry = {
+    id: 'LOG-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6),
+    actor: actorName,
+    action: String(customLogText).trim().slice(0, 260),
+    timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19)
+  };
+  state.auditLogs = [entry, ...(state.auditLogs || []).slice(0, 99)];
 }
 
 function isHighPrivilegeAdmin(session) {
@@ -136,7 +157,10 @@ function verifySessionCookie(req) {
     const rawToken = decodeURIComponent(match[1]);
     const [payloadB64, sig] = rawToken.split('.');
     if (!payloadB64 || !sig) return null;
-    const secret = process.env.ADMIN_SESSION_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || 'qal_default_secret_2026';
+    const secret =
+      process.env.ADMIN_SESSION_SECRET ||
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      'qal_default_secret_2026';
     const expectedSig = crypto.createHmac('sha256', secret).update(payloadB64).digest('base64url');
     if (sig !== expectedSig) return null;
     const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
@@ -147,38 +171,64 @@ function verifySessionCookie(req) {
   }
 }
 
+// Universal o'qish: updated_at ustuni bo'lmasa ham xato bermasdan value ni o'qiydi
 async function supabaseGetKey(supabaseUrl, serviceKey, keyName) {
-  const url = `${supabaseUrl.replace(/\/$/, '')}/rest/v1/${KV_TABLE}?key=eq.${encodeURIComponent(keyName)}&select=value,updated_at`;
-  const res = await fetch(url, {
-    method: 'GET',
-    headers: {
-      apikey: serviceKey,
-      Authorization: `Bearer ${serviceKey}`,
-      'Content-Type': 'application/json'
+  const baseUrl = `${supabaseUrl.replace(/\/$/, '')}/rest/v1/${KV_TABLE}?key=eq.${encodeURIComponent(keyName)}`;
+  const headers = {
+    apikey: serviceKey,
+    Authorization: `Bearer ${serviceKey}`,
+    'Content-Type': 'application/json',
+    'Cache-Control': 'no-cache'
+  };
+
+  try {
+    let res = await fetch(`${baseUrl}&select=value,updated_at`, { method: 'GET', headers });
+    if (!res.ok) {
+      res = await fetch(`${baseUrl}&select=value`, { method: 'GET', headers });
     }
-  });
-  if (!res.ok) return null;
-  const rows = await res.json();
-  return rows && rows[0] ? rows[0] : null;
+    if (!res.ok) return null;
+    const rows = await res.json();
+    return Array.isArray(rows) && rows[0] ? rows[0] : null;
+  } catch (e) {
+    return null;
+  }
 }
 
+// Universal yozish: updated_at ustuni yo'q jadvallarda ham 100% bexato saqlaydi
 async function supabaseUpsertKey(supabaseUrl, serviceKey, keyName, valueObj) {
-  const url = `${supabaseUrl.replace(/\/$/, '')}/rest/v1/${KV_TABLE}`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: {
-      apikey: serviceKey,
-      Authorization: `Bearer ${serviceKey}`,
-      'Content-Type': 'application/json',
-      Prefer: 'resolution=merge-duplicates,return=representation'
-    },
-    body: JSON.stringify({
-      key: keyName,
-      value: valueObj,
-      updated_at: new Date().toISOString()
-    })
-  });
-  return res.ok;
+  const url = `${supabaseUrl.replace(/\/$/, '')}/rest/v1/${KV_TABLE}?on_conflict=key`;
+  const headers = {
+    apikey: serviceKey,
+    Authorization: `Bearer ${serviceKey}`,
+    'Content-Type': 'application/json',
+    Prefer: 'resolution=merge-duplicates,return=minimal'
+  };
+
+  try {
+    let res = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        key: keyName,
+        value: valueObj,
+        updated_at: new Date().toISOString()
+      })
+    });
+
+    if (!res.ok) {
+      res = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          key: keyName,
+          value: valueObj
+        })
+      });
+    }
+    return res.ok;
+  } catch (e) {
+    return false;
+  }
 }
 
 function getDefaultState() {
@@ -223,6 +273,11 @@ function getDefaultState() {
 }
 
 export default async function handler(req, res) {
+  // Barcha javoblarda keshni 100% o'chirish (Yangilash bosilganda eski bo'sh kesh qaytmasligi uchun)
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+
   const supabaseUrl =
     process.env.SUPABASE_URL ||
     process.env.NEXT_PUBLIC_SUPABASE_URL ||
@@ -281,12 +336,12 @@ export default async function handler(req, res) {
     return res.status(200).json({
       mode: 'supabase',
       authenticated: Boolean(adminSession),
-      updatedAt: row.updated_at,
+      updatedAt: row.updated_at || new Date().toISOString(),
       data: responseData
     });
   }
 
-  // 2. POST — Atomar o'zgartirishlar
+  // 2. POST — Yagona Atomar Tranzaksiyali O'zgartirishlar
   if (req.method === 'POST') {
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
     let row = await supabaseGetKey(supabaseUrl, serviceKey, MAIN_KEY);
@@ -321,7 +376,6 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: 'O‘quvchi ismi va sertifikat nomi kiritilishi shart.' });
       }
 
-      // Spam va dublikat ariza tekshiruvi
       const normReqName = normalizeFullName(reqItem.studentName);
       const normReqTitle = reqItem.certTitle.toLowerCase();
       const normReqCode = reqItem.verifyCode.toUpperCase();
@@ -341,8 +395,12 @@ export default async function handler(req, res) {
         });
       }
 
-      state.pendingRequests = [reqItem, ...(state.pendingRequests || []).slice(0, 199)];
-      await supabaseUpsertKey(supabaseUrl, serviceKey, MAIN_KEY, state);
+      // 200 foydalanuvchi stress-testi uchun limit 500 ta
+      state.pendingRequests = [reqItem, ...(state.pendingRequests || []).slice(0, 499)];
+      const savedOk = await supabaseUpsertKey(supabaseUrl, serviceKey, MAIN_KEY, state);
+      if (!savedOk) {
+        return res.status(500).json({ error: 'Ma’lumotlar bazasiga yozishda xatolik yuz berdi.' });
+      }
       return res.status(200).json({ mode: 'supabase', requestId: reqItem.id });
     }
 
@@ -354,7 +412,6 @@ export default async function handler(req, res) {
 
     const action = body.action;
 
-    // Mas'uliyatli amallar uchun RBAC tekshiruvi
     if (
       (action === 'promote_year' || action === 'restore_backup' || action === 'delete_group') &&
       !isHighPrivilegeAdmin(adminSession)
@@ -383,8 +440,17 @@ export default async function handler(req, res) {
           });
         }
       });
+      const addedPts = (sanitizedStudent.certificates || []).reduce((s, c) => s + Number(c.points || 0), 0);
+      recordServerAuditLog(
+        state,
+        adminSession,
+        body.auditLogText ||
+          `Yangi o‘quvchi va sertifikat qo‘shildi: ${sanitizedStudent.name} (${sanitizedStudent.group}-guruh, +${addedPts} ball)`
+      );
     } else if (action === 'add_certificate' && body.studentId && body.certificate) {
       const cleanCert = sanitizeCertificateServer(body.certificate);
+      const targetName =
+        ((state.students || []).find((s) => s.id === body.studentId) || {}).name || body.studentId;
       state.students = mergeDuplicateStudentsServer(
         (state.students || []).map((s) =>
           s.id === body.studentId
@@ -402,6 +468,12 @@ export default async function handler(req, res) {
           subject: cleanCert.category
         });
       }
+      recordServerAuditLog(
+        state,
+        adminSession,
+        body.auditLogText ||
+          `${targetName} profiliga yangi sertifikat qo‘shildi: ${cleanCert ? cleanCert.title : ''} (+${cleanCert ? cleanCert.points : 0} ball)`
+      );
     } else if (action === 'approve_request' && body.requestId) {
       const approvedReq = (state.pendingRequests || []).find((r) => r.id === body.requestId);
       state.pendingRequests = (state.pendingRequests || []).filter((r) => r.id !== body.requestId);
@@ -424,7 +496,6 @@ export default async function handler(req, res) {
         state.students = mergeDuplicateStudentsServer([...(state.students || []), cleanNewStudent]);
       }
 
-      // Moderatsiyadan tasdiqlanganda ustozni avtomatik Ustozlar reytingi bazasiga qo'shish
       const tName =
         (cleanCert && cleanCert.teacherName) || (approvedReq && approvedReq.teacherName) || '';
       if (tName) {
@@ -437,8 +508,20 @@ export default async function handler(req, res) {
           subject: (cleanCert && cleanCert.category) || 'Fan ustozi'
         });
       }
+      recordServerAuditLog(
+        state,
+        adminSession,
+        body.auditLogText ||
+          `Moderatsiya arizasi tasdiqlandi: ${approvedReq ? approvedReq.studentName : ''} (+${cleanCert ? cleanCert.points : 0} ball)`
+      );
     } else if (action === 'reject_request' && body.requestId) {
+      const targetReq = (state.pendingRequests || []).find((r) => r.id === body.requestId);
       state.pendingRequests = (state.pendingRequests || []).filter((r) => r.id !== body.requestId);
+      recordServerAuditLog(
+        state,
+        adminSession,
+        body.auditLogText || `Moderatsiya arizasi rad etildi: ${targetReq ? targetReq.studentName : body.requestId}`
+      );
     } else if (action === 'edit_student' && body.studentId) {
       state.students = mergeDuplicateStudentsServer(
         (state.students || []).map((s) =>
@@ -447,8 +530,19 @@ export default async function handler(req, res) {
             : s
         )
       );
+      recordServerAuditLog(
+        state,
+        adminSession,
+        body.auditLogText || `O‘quvchi tahrirlandi: ${body.name} (${body.group}-guruh)`
+      );
     } else if (action === 'delete_student' && body.studentId) {
+      const targetSt = (state.students || []).find((s) => s.id === body.studentId);
       state.students = (state.students || []).filter((s) => s.id !== body.studentId);
+      recordServerAuditLog(
+        state,
+        adminSession,
+        body.auditLogText || `O‘quvchi o‘chirildi: ${targetSt ? targetSt.name : body.studentId}`
+      );
     } else if (action === 'edit_certificate' && body.studentId && body.certId) {
       state.students = (state.students || []).map((s) =>
         s.id === body.studentId
@@ -460,16 +554,33 @@ export default async function handler(req, res) {
             }
           : s
       );
+      recordServerAuditLog(
+        state,
+        adminSession,
+        body.auditLogText || `Sertifikat tahrirlandi: ${body.title}`
+      );
     } else if (action === 'delete_certificate' && body.studentId && body.certId) {
-      state.students = (state.students || []).map((s) =>
-        s.id === body.studentId
-          ? { ...s, certificates: (s.certificates || []).filter((c) => c.id !== body.certId) }
-          : s
+      state.students = (state.students || [])
+        .map((s) =>
+          s.id === body.studentId
+            ? { ...s, certificates: (s.certificates || []).filter((c) => c.id !== body.certId) }
+            : s
+        )
+        .filter((s) => (s.certificates || []).length > 0);
+      recordServerAuditLog(
+        state,
+        adminSession,
+        body.auditLogText || `Sertifikat o‘chirildi (${body.certId})`
       );
     } else if (action === 'add_group' && body.group) {
       if (!(state.groups || []).some((g) => g.code === body.group.code)) {
         state.groups = [...(state.groups || []), body.group];
       }
+      recordServerAuditLog(
+        state,
+        adminSession,
+        body.auditLogText || `Yangi guruh ochildi: ${body.group.code}-guruh (${body.group.department})`
+      );
     } else if (action === 'edit_group' && body.oldCode && body.group) {
       state.groups = (state.groups || []).map((g) =>
         g.code === body.oldCode ? body.group : g
@@ -487,20 +598,45 @@ export default async function handler(req, res) {
             : s
         );
       }
+      recordServerAuditLog(
+        state,
+        adminSession,
+        body.auditLogText || `Guruh tahrirlandi: ${body.oldCode} → ${body.group.code}`
+      );
     } else if (action === 'delete_group' && body.code) {
       state.groups = (state.groups || []).filter((g) => g.code !== body.code);
+      recordServerAuditLog(
+        state,
+        adminSession,
+        body.auditLogText || `Guruh o‘chirildi: ${body.code}-guruh`
+      );
     } else if (action === 'update_academic_year' && body.academicYear) {
       state.academicYear = String(body.academicYear).trim().slice(0, 30);
+      recordServerAuditLog(
+        state,
+        adminSession,
+        body.auditLogText || `O‘quv yili yangilandi: ${state.academicYear}`
+      );
     } else if (action === 'add_teacher' && body.teacher) {
       const cleanTName = normalizeFullName(body.teacher.name);
       state.archivedTeachers = (state.archivedTeachers || []).filter(
         (n) => normalizeFullName(n) !== cleanTName
       );
       state.teachers = ensureTeacherInList(state.teachers, state.archivedTeachers, body.teacher);
+      recordServerAuditLog(
+        state,
+        adminSession,
+        body.auditLogText || `Ustoz profili saqlandi: ${body.teacher.name}`
+      );
     } else if (action === 'archive_teacher' && body.teacherName) {
       const cleanTName = normalizeFullName(body.teacherName);
       state.teachers = (state.teachers || []).filter((t) => normalizeFullName(t.name) !== cleanTName);
       state.archivedTeachers = [...new Set([...(state.archivedTeachers || []), body.teacherName])];
+      recordServerAuditLog(
+        state,
+        adminSession,
+        body.auditLogText || `Ustoz arxivlandi: ${body.teacherName}`
+      );
     } else if (action === 'promote_year') {
       if (typeof body.academicYear === 'string' && body.academicYear.trim()) {
         state.academicYear = body.academicYear.trim().slice(0, 30);
@@ -508,6 +644,11 @@ export default async function handler(req, res) {
       if (Array.isArray(body.groups)) state.groups = body.groups;
       if (Array.isArray(body.graduatesArchive)) state.graduatesArchive = body.graduatesArchive;
       if (Array.isArray(body.students)) state.students = mergeDuplicateStudentsServer(body.students);
+      recordServerAuditLog(
+        state,
+        adminSession,
+        body.auditLogText || `Yangi ${state.academicYear} o‘quv yiliga ko‘chirish bajarildi`
+      );
     } else if (action === 'restore_backup') {
       if (typeof body.academicYear === 'string' && body.academicYear.trim()) {
         state.academicYear = body.academicYear.trim().slice(0, 30);
@@ -517,10 +658,12 @@ export default async function handler(req, res) {
       if (Array.isArray(body.teachers)) state.teachers = body.teachers;
       if (Array.isArray(body.archivedTeachers)) state.archivedTeachers = body.archivedTeachers;
       if (Array.isArray(body.graduatesArchive)) state.graduatesArchive = body.graduatesArchive;
+      recordServerAuditLog(state, adminSession, body.auditLogText || 'Baza JSON zaxira faylidan tiklandi');
     } else if (action === 'update_guideline') {
       state.aiGuidelineText = String(body.aiGuidelineText || '');
+      recordServerAuditLog(state, adminSession, 'QAL-AI yo‘riqnomasi yangilandi');
     } else if (action === 'append_audit_log' && body.logEntry) {
-      state.auditLogs = [body.logEntry, ...(state.auditLogs || []).slice(0, 49)];
+      state.auditLogs = [body.logEntry, ...(state.auditLogs || []).slice(0, 99)];
     } else if (action === 'update_campus_bg') {
       const imgStr = typeof body.campusBgImage === 'string' ? body.campusBgImage : '';
       const nowIso = imgStr ? new Date().toISOString() : '';
@@ -530,7 +673,13 @@ export default async function handler(req, res) {
       return res.status(200).json({ mode: 'supabase', campusBgUpdatedAt: nowIso });
     }
 
-    await supabaseUpsertKey(supabaseUrl, serviceKey, MAIN_KEY, state);
+    const saved = await supabaseUpsertKey(supabaseUrl, serviceKey, MAIN_KEY, state);
+    if (!saved) {
+      return res.status(500).json({
+        error: 'Supabase bazasiga saqlashda xatolik yuz berdi. Jadval ruxsatlarini tekshiring.'
+      });
+    }
+
     return res.status(200).json({
       mode: 'supabase',
       academicYear: state.academicYear,
@@ -538,7 +687,9 @@ export default async function handler(req, res) {
       students: state.students,
       teachers: state.teachers,
       archivedTeachers: state.archivedTeachers,
-      pendingRequests: state.pendingRequests
+      graduatesArchive: state.graduatesArchive,
+      pendingRequests: state.pendingRequests,
+      auditLogs: state.auditLogs
     });
   }
 
