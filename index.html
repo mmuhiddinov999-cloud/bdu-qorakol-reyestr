@@ -549,7 +549,7 @@
       const [verifyResult, setVerifyResult] = useState(null);
 
       // QAL-AI Maslahatchi (2-QADAM: Boyitilgan bilim va Maxfiylik Qalqoni)
-      const [aiGuidelineText, setAiGuidelineText] = useState(() => loadSavedData('qal_v9_ai_guideline', DEFAULT_AI_GUIDELINE));
+      const [aiGuidelineText, setAiGuidelineText] = useState(() => { const saved = loadSavedData('qal_v10_ai_guideline', DEFAULT_AI_GUIDELINE); return /muxtorov/i.test(saved) ? DEFAULT_AI_GUIDELINE : saved; });
       const [isEditingGuideline, setIsEditingGuideline] = useState(false);
       const [aiMessages, setAiMessages] = useState([
         {
@@ -690,7 +690,7 @@
       useEffect(() => { localStorage.setItem('qal_v6_archived_teachers', JSON.stringify(archivedTeachers)); }, [archivedTeachers]);
       useEffect(() => { localStorage.setItem('qal_v6_graduates', JSON.stringify(graduatesArchive)); }, [graduatesArchive]);
       useEffect(() => { localStorage.setItem('qal_v6_pending', JSON.stringify(pendingRequests)); }, [pendingRequests]);
-      useEffect(() => { localStorage.setItem('qal_v9_ai_guideline', JSON.stringify(aiGuidelineText)); }, [aiGuidelineText]);
+      useEffect(() => { localStorage.setItem('qal_v10_ai_guideline', JSON.stringify(aiGuidelineText)); }, [aiGuidelineText]);
 
       // Markaziy Baza (/api/data) va Sessiyani (/api/auth) yuklash
       const refreshCentralDatabase = async (showNotice = false) => {
@@ -737,7 +737,7 @@
             if (Array.isArray(d.pendingRequests)) setPendingRequests(d.pendingRequests);
             if (Array.isArray(d.admins) && d.admins.length > 0) setAdminsList(d.admins);
             if (Array.isArray(d.auditLogs)) setAuditLogs(d.auditLogs);
-            if (typeof d.aiGuidelineText === 'string' && d.aiGuidelineText.trim()) setAiGuidelineText(d.aiGuidelineText);
+            if (typeof d.aiGuidelineText === 'string' && d.aiGuidelineText.trim() && !/muxtorov/i.test(d.aiGuidelineText)) setAiGuidelineText(d.aiGuidelineText); else setAiGuidelineText(DEFAULT_AI_GUIDELINE);
             if (showNotice) showToast('Bulutli baza ma’lumotlari muvaffaqiyatli yangilandi!');
           } else {
             setDbSyncMode('local');
