@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="uz">
 <head>
   <meta charset="UTF-8" />
@@ -268,7 +268,6 @@
 
 2. LITSEY RAHBARIYATI VA USTOZLAR SALOHIYATI:
 - Litsey direktori: G'olibjon (G'olib) Jumaqulov.
-- O'quv ishlari bo'yicha direktor o'rinbosari: Erkin Mustafoyevich Muxtorov (pedagogika fanlari bo'yicha falsafa doktori / p.f.d.).
 - Litsey fan o'qituvchilari (ustozlari) A+ va A darajadagi milliy hamda xalqaro sertifikatlarga ega bo'lib, "ustoz-shogird" an'anasi asosida har oyda ichki litsey olimpiadalarini o'tkazib boradilar.
 
 3. XALQARO OLIMPIADALAR VA 100% OTMGA KIRISH REKORDLARI:
@@ -317,6 +316,34 @@
       /qal_kv_store/i,
       /qal_admin_session/i
     ];
+
+    // QAL-AI matnidagi **qalin yozuv** yulduzchalarini toza tipografik ko'rinishda chiqarish
+    function renderFormattedAiText(rawText, isUserBubble = false) {
+      const lines = String(rawText || '').split('\n');
+      return lines.map((line, lineIdx) => {
+        if (!line.trim()) {
+          return <div key={lineIdx} className="h-2" />;
+        }
+        const segments = line.split(/(\*\*[^*]+\*\*)/g);
+        return (
+          <div key={lineIdx} className="leading-relaxed">
+            {segments.map((seg, segIdx) => {
+              if (seg.startsWith('**') && seg.endsWith('**') && seg.length > 4) {
+                return (
+                  <strong
+                    key={segIdx}
+                    className={isUserBubble ? 'font-bold text-amber-300' : 'font-bold text-[#0B192C]'}
+                  >
+                    {seg.slice(2, -2)}
+                  </strong>
+                );
+              }
+              return <span key={segIdx}>{seg}</span>;
+            })}
+          </div>
+        );
+      });
+    }
 
     // Dinamik QR-kod SVG komponenti
     function RealQrCodeSvg({ value, size = 104 }) {
@@ -522,13 +549,13 @@
       const [verifyResult, setVerifyResult] = useState(null);
 
       // QAL-AI Maslahatchi (2-QADAM: Boyitilgan bilim va Maxfiylik Qalqoni)
-      const [aiGuidelineText, setAiGuidelineText] = useState(() => loadSavedData('qal_v8_ai_guideline', DEFAULT_AI_GUIDELINE));
+      const [aiGuidelineText, setAiGuidelineText] = useState(() => loadSavedData('qal_v9_ai_guideline', DEFAULT_AI_GUIDELINE));
       const [isEditingGuideline, setIsEditingGuideline] = useState(false);
       const [aiMessages, setAiMessages] = useState([
         {
           id: 'welcome',
           role: 'assistant',
-          text: 'Assalomu alaykum! Men Buxoro davlat universiteti Qorako‘l akademik litseyining rasmiy 24/7 QAL-AI intellektual maslahatchisiman.\n\nLitseyimiz tarixi va xalqaro olimpiada yutuqlari, 5 ta bo‘lim (101–208 guruhlar), Asosiy va Majburiy fan sertifikatlari ballari hamda jonli reyting yetakchilari haqida istalgan savolingizni bering!'
+          text: 'Assalomu alaykum. Men **QAL-AI** — Buxoro davlat universiteti Qorako‘l akademik litseyining raqamli akademik maslahatchisiman.\n\nLitseyimiz tarixi va yutuqlari, 5 ta bo‘lim (101–208 guruhlar), ustozlar, o‘quvchilar reytingi yoki **OTM 189.0 ball** grant tizimi bo‘yicha qanday savollaringiz bo‘lsa, bemalol so‘rashingiz mumkin.'
         }
       ]);
       const [aiInput, setAiInput] = useState('');
@@ -663,7 +690,7 @@
       useEffect(() => { localStorage.setItem('qal_v6_archived_teachers', JSON.stringify(archivedTeachers)); }, [archivedTeachers]);
       useEffect(() => { localStorage.setItem('qal_v6_graduates', JSON.stringify(graduatesArchive)); }, [graduatesArchive]);
       useEffect(() => { localStorage.setItem('qal_v6_pending', JSON.stringify(pendingRequests)); }, [pendingRequests]);
-      useEffect(() => { localStorage.setItem('qal_v8_ai_guideline', JSON.stringify(aiGuidelineText)); }, [aiGuidelineText]);
+      useEffect(() => { localStorage.setItem('qal_v9_ai_guideline', JSON.stringify(aiGuidelineText)); }, [aiGuidelineText]);
 
       // Markaziy Baza (/api/data) va Sessiyani (/api/auth) yuklash
       const refreshCentralDatabase = async (showNotice = false) => {
@@ -1920,7 +1947,7 @@
           q.includes('jumaqulov') ||
           q.includes('muxtorov')
         ) {
-          return `🏛️ **BDU Qorako‘l Akademik Litseyi Asoschisi va Rahbariyati:**\n• **"Qorako‘l maktabi" asoschisi:** O‘zbekiston xalq o‘qituvchisi, "El-yurt hurmati" va "Buyuk xizmatlari uchun" ordenlari sohibi **To‘xtamurod Jumayev** (1945–2021). U kishi 1990-yilda Qorako‘l 1-ixtisoslashtirilgan maktab-internatiga asos solgan. Har yili ustoz xotirasiga bag‘ishlab **"To‘xtamurod Jumayev nomidagi Qorako‘l matematika olimpiadasi"** o‘tkaziladi.\n• **Amaldagi litsey direktori:** **G‘olibjon Jumaqulov**.\n• **O‘quv ishlari bo‘yicha direktor o‘rinbosari:** **Erkin Mustafoyevich Muxtorov** (pedagogika fanlari bo‘yicha falsafa doktori / p.f.d.).`;
+          return `🏛️ **BDU Qorako‘l Akademik Litseyi Asoschisi va Rahbariyati:**\n• **"Qorako‘l maktabi" asoschisi:** O‘zbekiston xalq o‘qituvchisi, "El-yurt hurmati" va "Buyuk xizmatlari uchun" ordenlari sohibi **To‘xtamurod Jumayev** (1945–2021). U kishi 1990-yilda Qorako‘l 1-ixtisoslashtirilgan maktab-internatiga asos solgan. Har yili ustoz xotirasiga bag‘ishlab **"To‘xtamurod Jumayev nomidagi Qorako‘l matematika olimpiadasi"** o‘tkaziladi.\n• **Amaldagi litsey direktori:** **G‘olibjon Jumaqulov**.\n• **Litsey manzili:** Buxoro viloyati, Qorako‘l tumani, Ulug‘bek ko‘chasi, 29-uy.`;
         }
 
         // 7. LITSEY TARIXI, OLIMPIADA YUTUQLARI VA 100% OTM REKORDLARI
@@ -1935,7 +1962,7 @@
           q.includes('yubiley') ||
           q.includes('189')
         ) {
-          return `🏛️ **Buxoro davlat universiteti Qorako‘l akademik litseyi (Rasmiy Faktlar):**\n• **Tarixi:** 1990-yilda O‘zbekiston xalq o‘qituvchisi **To‘xtamurod Jumayev** tomonidan asos solingan. 2009-yilda BuxDU qoshidagi akademik litsey maqomini olgan va 2025-yilda **35 yillik yubileyi** nishonlandi.\n• **Rahbariyat:** Direktori — **G‘olibjon Jumaqulov**, o‘quv ishlari bo‘yicha direktor o‘rinbosari — **Erkin Muxtorov** (p.f.d.).\n• **Xalqaro olimpiada medallari:** IMO, IPhO, IChO, IBO, IOI, IZhO (Jautikov) va Mendeleyev olimpiadalarida **1 ta Oltin, 22 ta Kumush, 37 ta Bronza** hamda yuzlab respublika medallari qo‘lga kiritilgan.\n• **100% OTM Rekordlari (O‘zA rasmiy xabarlari):**\n  — **2024–2025 o‘quv yili:** 201 nafar bitiruvchining **201 nafari (100%)** OTM talabasi bo‘ldi (shundan 191 nafari / 95% Davlat granti asosida!).\n  — **2025–2026 o‘quv yili:** 222 nafar bitiruvchining **222 nafari (100%)** talaba bo‘ldi va **60 nafar bitiruvchi kirish imtihonida maksimal 189 ball** to‘pladi!`;
+          return `🏛️ **Buxoro davlat universiteti Qorako‘l akademik litseyi (Rasmiy Faktlar):**\n• **Tarixi:** 1990-yilda O‘zbekiston xalq o‘qituvchisi **To‘xtamurod Jumayev** tomonidan asos solingan. 2009-yilda BuxDU qoshidagi akademik litsey maqomini olgan va 2025-yilda **35 yillik yubileyi** nishonlandi.\n• **Rahbariyat:** Direktori — **G‘olibjon Jumaqulov**.\n• **Xalqaro olimpiada medallari:** IMO, IPhO, IChO, IBO, IOI, IZhO (Jautikov) va Mendeleyev olimpiadalarida **1 ta Oltin, 22 ta Kumush, 37 ta Bronza** hamda yuzlab respublika medallari qo‘lga kiritilgan.\n• **100% OTM Rekordlari (O‘zA rasmiy xabarlari):**\n  — **2024–2025 o‘quv yili:** 201 nafar bitiruvchining **201 nafari (100%)** OTM talabasi bo‘ldi (shundan 191 nafari / 95% Davlat granti asosida!).\n  — **2025–2026 o‘quv yili:** 222 nafar bitiruvchining **222 nafari (100%)** talaba bo‘ldi va **60 nafar bitiruvchi kirish imtihonida maksimal 189 ball** to‘pladi!`;
         }
 
         // 8. TIZIM MUALLIFI HAQIDA
@@ -1976,7 +2003,7 @@
           return `🏆 **Litseyning Joriy Yetakchi O‘quvchilari (${academicYear}):**\n${topList}${topTeacher}`;
         }
 
-        return `🎓 **BDU Qorako‘l Akademik Litseyi (${academicYear} o‘quv yili):**\n• **Asoschisi:** O‘zbekiston xalq o‘qituvchisi **To‘xtamurod Jumayev** (1990-yil)\n• **Litsey direktori:** **G‘olibjon Jumaqulov** | **O‘rinbosar:** **Erkin Muxtorov**\n• **Faol o‘quvchilar:** **${rankedStudents.length} nafar** (${totalCertificatesCount} ta sertifikat) | **Fan ustozlari:** **${teacherRankings.length} nafar**\n• **Rasmiy guruhlar:** **${groups.length} ta** (101–109 va 201–208)\n• **Tizim Muallifi:** **Muxiddinov Muhammadxo‘ja**\n\nLitsey tarixi, ustozlar, o‘quvchilar, 101–208 guruhlar yoki ballar shkalasi haqida istalgan savolingizni bering!`;
+        return `🎓 **BDU Qorako‘l Akademik Litseyi (${academicYear} o‘quv yili):**\n• **Asoschisi:** O‘zbekiston xalq o‘qituvchisi **To‘xtamurod Jumayev** (1990-yil)\n• **Litsey direktori:** **G‘olibjon Jumaqulov**\n• **Faol o‘quvchilar:** **${rankedStudents.length} nafar** (${totalCertificatesCount} ta sertifikat) | **Fan ustozlari:** **${teacherRankings.length} nafar**\n• **Rasmiy guruhlar:** **${groups.length} ta** (101–109 va 201–208)\n• **Tizim Muallifi:** **Muxiddinov Muhammadxo‘ja**\n\nLitsey tarixi, ustozlar, o‘quvchilar, 101–208 guruhlar yoki ballar shkalasi haqida istalgan savolingizni bering!`;
       };
 
       const handleAskAi = async (customText) => {
@@ -2066,7 +2093,7 @@
           {
             id: 'welcome',
             role: 'assistant',
-            text: 'Assalomu alaykum! Men Buxoro davlat universiteti Qorako‘l akademik litseyining rasmiy 24/7 QAL-AI 2.0 intellektual maslahatchisiman.\n\nLitseyimiz tarixi va xalqaro olimpiada yutuqlari, OTM 189.0 ball grant kalkulyatori, 5 ta bo‘lim (101–208 guruhlar), Asosiy va Majburiy fan sertifikatlari hamda jonli reyting yetakchilari haqida istalgan savolingizni bering!'
+            text: 'Assalomu alaykum. Men **QAL-AI** — Buxoro davlat universiteti Qorako‘l akademik litseyining raqamli akademik maslahatchisiman.\n\nLitseyimiz tarixi va yutuqlari, 5 ta bo‘lim (101–208 guruhlar), ustozlar, o‘quvchilar reytingi yoki **OTM 189.0 ball** grant tizimi bo‘yicha qanday savollaringiz bo‘lsa, bemalol so‘rashingiz mumkin.'
           }
         ]);
         showToast('Suhbat tarixi tozalandi.');
@@ -3077,7 +3104,7 @@
                             ? 'bg-[#0B192C] text-white shadow-sm whitespace-pre-line'
                             : 'bg-white text-slate-900 border border-slate-200 shadow-sm'
                         }`}>
-                          <div className="whitespace-pre-line">{m.text}</div>
+                          <div className="space-y-0.5">{renderFormattedAiText(m.text, m.role === 'user')}</div>
                           {m.role === 'assistant' && (
                             <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-end">
                               <button
@@ -3545,15 +3572,15 @@
           {/* SUZUVCHI 24/7 QAL-AI TUGMASI */}
           <div className="fixed bottom-5 left-5 z-40 no-print">
             {isFloatingAiOpen ? (
-              <div className="glass-modal rounded-3xl w-80 sm:w-96 overflow-hidden">
+              <div className="glass-modal rounded-3xl w-[calc(100vw-2.5rem)] sm:w-96 max-w-md overflow-hidden">
                 <div className="bg-[#0B192C] text-white px-4 py-3 flex items-center justify-between">
-                  <span className="font-display font-bold text-xs text-amber-400">🤖 QAL-AI 24/7 Maslahatchi</span>
+                  <span className="font-display font-bold text-xs text-amber-400 inline-flex items-center gap-2"><svg className="w-3.5 h-3.5 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z" /></svg><span>QAL-AI Akademik Maslahatchi</span></span>
                   <button onClick={() => setIsFloatingAiOpen(false)} className="text-slate-300 hover:text-white text-xs cursor-pointer">✕</button>
                 </div>
                 <div ref={floatingAiContainerRef} className="p-3.5 h-64 overflow-y-auto space-y-2.5 bg-slate-50 text-xs">
                   {aiMessages.map((m) => (
                     <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                      <div className={`max-w-[85%] p-2.5 rounded-2xl whitespace-pre-line ${
+                      <div className={`max-w-[85%] p-2.5 rounded-2xl space-y-0.5 ${
                         m.role === 'user' ? 'bg-[#0B192C] text-white' : 'bg-white border border-slate-200 text-slate-800'
                       }`}>
                         {m.text}
