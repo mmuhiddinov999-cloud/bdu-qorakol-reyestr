@@ -730,11 +730,11 @@
               setAcademicYearInput(d.academicYear.trim());
             }
             if (Array.isArray(d.groups) && d.groups.length > 0) setGroups(d.groups);
-            if (Array.isArray(d.students)) setStudents(mergeDuplicateStudentsList(d.students));
-            if (Array.isArray(d.teachers)) setTeachers(d.teachers);
+            if (Array.isArray(d.students)) { setStudents((prev) => d.students.length > 0 ? mergeDuplicateStudentsList([...d.students, ...prev]) : prev); }
+            if (Array.isArray(d.teachers)) { setTeachers((prev) => d.teachers.length > 0 ? d.teachers : prev); }
             if (Array.isArray(d.archivedTeachers)) setArchivedTeachers(d.archivedTeachers);
             if (Array.isArray(d.graduatesArchive)) setGraduatesArchive(d.graduatesArchive);
-            if (Array.isArray(d.pendingRequests)) setPendingRequests(d.pendingRequests);
+            if (Array.isArray(d.pendingRequests)) { setPendingRequests((prev) => { if (d.pendingRequests.length === 0) return prev; const ids = new Set(d.pendingRequests.map((x) => x.id)); return [...d.pendingRequests, ...prev.filter((x) => !ids.has(x.id))]; }); }
             if (Array.isArray(d.admins) && d.admins.length > 0) setAdminsList(d.admins);
             if (Array.isArray(d.auditLogs)) setAuditLogs(d.auditLogs);
             if (typeof d.aiGuidelineText === 'string' && d.aiGuidelineText.trim() && !/muxtorov/i.test(d.aiGuidelineText)) setAiGuidelineText(d.aiGuidelineText); else setAiGuidelineText(DEFAULT_AI_GUIDELINE);
@@ -1011,7 +1011,7 @@
             if (dataRes.ok) {
               const dJson = await dataRes.json();
               if (dJson?.data) {
-                if (Array.isArray(dJson.data.pendingRequests)) setPendingRequests(dJson.data.pendingRequests);
+                if (Array.isArray(dJson.data.pendingRequests)) { setPendingRequests((prev) => { if (dJson.data.pendingRequests.length === 0) return prev; const ids = new Set(dJson.data.pendingRequests.map((x) => x.id)); return [...dJson.data.pendingRequests, ...prev.filter((x) => !ids.has(x.id))]; }); }
                 if (Array.isArray(dJson.data.auditLogs)) setAuditLogs(dJson.data.auditLogs);
               }
             }
