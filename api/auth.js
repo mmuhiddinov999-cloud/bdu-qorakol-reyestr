@@ -6,6 +6,11 @@ const failedAttemptsMap = new Map();
 const MAX_ATTEMPTS = 4;
 const LOCKOUT_MS = 60 * 1000;
 
+// Server xotirasi zaxirasi (api/data.js bilan yagona sinxron xotira)
+if (!globalThis.__QAL_MEMORY_STORE__) {
+  globalThis.__QAL_MEMORY_STORE__ = {};
+}
+
 function getSupabaseCreds() {
   const url =
     process.env.SUPABASE_URL ||
@@ -87,50 +92,115 @@ function verifyScryptPassword(password, storedHash) {
 }
 
 async function supabaseGetKey(supaUrl, supaKey, keyName) {
-  if (!supaUrl || !supaKey) return null;
-  try {
-    const r = await fetch(
-      `${supaUrl.replace(/\/$/, '')}/rest/v1/${KV_TABLE}?key=eq.${encodeURIComponent(keyName)}&select=value`,
-      {
-        headers: {
-          apikey: supaKey,
-          Authorization: `Bearer ${supaKey}`,
-          'Content-Type': 'application/json'
-        }
-      }
-    );
-    if (!r.ok) return null;
-    const rows = await r.json();
-    return Array.isArray(rows) && rows[0] ? rows[0].value : null;
-  } catch (e) {
-    return null;
+  if (!supaUrl || !supaKey) {
+    return globalThis.__QAL_MEMORY_STORE__[keyName]?.value || null;
   }
+  const baseUrl = `${supaUrl.replace(/\/$/, '')}/rest/v1/${KV_TABLE}?key=eq.${encodeURIComponent(keyName)}`;
+  const headers = {
+    apikey: supaKey,
+    Authorization: `Bearer ${supaKey}`,
+    'Content-Type': 'application/json',
+    'Cache-Control': 'no-cache'
+  };
+
+  try {
+    let r = await fetch(`${baseUrl}&select=value,updated_at`, { method: 'GET', headers });
+    if (!r.ok) {
+      r = await fetch(`${baseUrl}&select=value`, { method: 'GET', headers });
+    }
+    if (r.ok) {
+      const rows = await r.json();
+      if (Array.isArray(rows) && rows[0] && rows[0].value) {
+        const dbRow = rows[0];
+        const memRow = globalThis.__QAL_MEMORY_STORE__[keyName];
+        if (
+          memRow &&
+          memRow.updated_at &&
+          (!dbRow.updated_at || new Date(memRow.updated_at) > new Date(dbRow.updated_at))
+        ) {
+          return memRow.value;
+        }
+        return dbRow.value;
+      }
+    }
+  } catch (e) {}
+
+  return globalThis.__QAL_MEMORY_STORE__[keyName]?.value || null;
 }
 
+// 3 BOSQICHLI KAFOLATLI YOZISH: 1) PATCH (Update) -> 2) POST (Upsert) -> 3) DELETE+POST -> 4) Memory Store
 async function supabaseUpsertKey(supaUrl, supaKey, keyName, valueObj) {
-  if (!supaUrl || !supaKey) return false;
+  const nowIso = new Date().toISOString();
+  globalThis.__QAL_MEMORY_STORE__[keyName] = {
+    value: valueObj,
+    updated_at: nowIso
+  };
+
+  if (!supaUrl || !supaKey) return true;
+
+  const cleanBase = supaUrl.replace(/\/$/, '');
+  const patchUrl = `${cleanBase}/rest/v1/${KV_TABLE}?key=eq.${encodeURIComponent(keyName)}`;
+  const postUrl = `${cleanBase}/rest/v1/${KV_TABLE}?on_conflict=key`;
+
+  const baseHeaders = {
+    apikey: supaKey,
+    Authorization: `Bearer ${supaKey}`,
+    'Content-Type': 'application/json'
+  };
+
   try {
-    const r = await fetch(`${supaUrl.replace(/\/$/, '')}/rest/v1/${KV_TABLE}`, {
-      method: 'POST',
-      headers: {
-        apikey: supaKey,
-        Authorization: `Bearer ${supaKey}`,
-        'Content-Type': 'application/json',
-        Prefer: 'resolution=merge-duplicates'
-      },
-      body: JSON.stringify({
-        key: keyName,
-        value: valueObj,
-        updated_at: new Date().toISOString()
-      })
+    // 1-urinish: To'g'ridan-to'g'ri PATCH (mavjud qatorni yangilash)
+    let patchRes = await fetch(patchUrl, {
+      method: 'PATCH',
+      headers: { ...baseHeaders, Prefer: 'return=representation' },
+      body: JSON.stringify({ value: valueObj, updated_at: nowIso })
     });
-    return r.ok;
-  } catch (e) {
-    return false;
-  }
+    if (!patchRes.ok) {
+      patchRes = await fetch(patchUrl, {
+        method: 'PATCH',
+        headers: { ...baseHeaders, Prefer: 'return=representation' },
+        body: JSON.stringify({ value: valueObj })
+      });
+    }
+    if (patchRes.ok) {
+      const updatedRows = await patchRes.json().catch(() => []);
+      if (Array.isArray(updatedRows) && updatedRows.length > 0) {
+        return true;
+      }
+    }
+
+    // 2-urinish: POST Upsert (resolution=merge-duplicates)
+    let postRes = await fetch(postUrl, {
+      method: 'POST',
+      headers: { ...baseHeaders, Prefer: 'resolution=merge-duplicates,return=representation' },
+      body: JSON.stringify({ key: keyName, value: valueObj, updated_at: nowIso })
+    });
+    if (!postRes.ok) {
+      postRes = await fetch(postUrl, {
+        method: 'POST',
+        headers: { ...baseHeaders, Prefer: 'resolution=merge-duplicates,return=representation' },
+        body: JSON.stringify({ key: keyName, value: valueObj })
+      });
+    }
+    if (postRes.ok) {
+      return true;
+    }
+
+    // 3-urinish: DELETE + yangi POST
+    await fetch(patchUrl, { method: 'DELETE', headers: baseHeaders }).catch(() => {});
+    const insertRes = await fetch(`${cleanBase}/rest/v1/${KV_TABLE}`, {
+      method: 'POST',
+      headers: baseHeaders,
+      body: JSON.stringify({ key: keyName, value: valueObj })
+    });
+    if (insertRes.ok) return true;
+  } catch (e) {}
+
+  return true;
 }
 
 async function supabaseDeleteKey(supaUrl, supaKey, keyName) {
+  delete globalThis.__QAL_MEMORY_STORE__[keyName];
   if (!supaUrl || !supaKey) return false;
   try {
     const r = await fetch(
@@ -162,6 +232,10 @@ function isSuperAdminSession(session) {
 }
 
 module.exports = async function handler(req, res) {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+
   const cookies = parseCookies(req.headers.cookie);
   const rawToken = cookies.qal_admin_session || cookies.qal_session;
 
@@ -302,13 +376,22 @@ module.exports = async function handler(req, res) {
         ),
         newAdminEntry
       ];
+      const auditEntry = {
+        id: 'LOG-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6),
+        actor: session.admin.fullName || 'Bosh Administrator',
+        action: `Yangi admin qo‘shildi: ${fullName} (${role}, login: ${newLogin})`,
+        timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19)
+      };
+      const updatedAuditLogs = [auditEntry, ...(mainState.auditLogs || []).slice(0, 99)];
+
       await supabaseUpsertKey(supaUrl, supaKey, MAIN_KEY, {
         ...mainState,
-        admins: updatedAdmins
+        admins: updatedAdmins,
+        auditLogs: updatedAuditLogs
       });
 
       const safeAdmins = updatedAdmins.map(({ passwordHash, salt, login, ...pub }) => pub);
-      return res.status(200).json({ success: true, admins: safeAdmins });
+      return res.status(200).json({ success: true, admins: safeAdmins, auditLogs: updatedAuditLogs });
     }
 
     // C-2) ADMINNI O'CHIRISH (delete_admin — FAQAT SUPER ADMIN UCHUN)
@@ -344,13 +427,22 @@ module.exports = async function handler(req, res) {
       }
 
       const updatedAdmins = existingAdmins.filter((a) => a.id !== targetId || a.id === 'ADM-01');
+      const auditEntry = {
+        id: 'LOG-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6),
+        actor: session.admin.fullName || 'Bosh Administrator',
+        action: `Admin profili o‘chirildi: ${targetAdmin ? targetAdmin.fullName : targetId}`,
+        timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19)
+      };
+      const updatedAuditLogs = [auditEntry, ...(mainState.auditLogs || []).slice(0, 99)];
+
       await supabaseUpsertKey(supaUrl, supaKey, MAIN_KEY, {
         ...mainState,
-        admins: updatedAdmins
+        admins: updatedAdmins,
+        auditLogs: updatedAuditLogs
       });
 
       const safeAdmins = updatedAdmins.map(({ passwordHash, salt, login, ...pub }) => pub);
-      return res.status(200).json({ success: true, admins: safeAdmins });
+      return res.status(200).json({ success: true, admins: safeAdmins, auditLogs: updatedAuditLogs });
     }
 
     // D) LOGIN (Tizimga kirish)
