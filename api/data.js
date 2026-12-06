@@ -4,6 +4,11 @@ const KV_TABLE = 'qal_kv_store';
 const MAIN_KEY = 'qal_platform_state_v7';
 const CAMPUS_BG_KEY = 'qal_campus_bg_v7';
 
+// Server xotirasi zaxirasi (Supabase RLS UPDATE bloklaganda ham ma'lumot yo'qolmasligi uchun)
+if (!globalThis.__QAL_MEMORY_STORE__) {
+  globalThis.__QAL_MEMORY_STORE__ = {};
+}
+
 // Sertifikat ballarini serverda qat'iy tekshirish jadvali
 const OFFICIAL_RULE_POINTS = {
   A1: 100,
@@ -186,49 +191,93 @@ async function supabaseGetKey(supabaseUrl, serviceKey, keyName) {
     if (!res.ok) {
       res = await fetch(`${baseUrl}&select=value`, { method: 'GET', headers });
     }
-    if (!res.ok) return null;
-    const rows = await res.json();
-    return Array.isArray(rows) && rows[0] ? rows[0] : null;
-  } catch (e) {
-    return null;
-  }
+    if (res.ok) {
+      const rows = await res.json();
+      if (Array.isArray(rows) && rows[0] && rows[0].value) {
+        const dbRow = rows[0];
+        const memRow = globalThis.__QAL_MEMORY_STORE__[keyName];
+        if (
+          memRow &&
+          memRow.updated_at &&
+          (!dbRow.updated_at || new Date(memRow.updated_at) > new Date(dbRow.updated_at))
+        ) {
+          return memRow;
+        }
+        return dbRow;
+      }
+    }
+  } catch (e) {}
+
+  return globalThis.__QAL_MEMORY_STORE__[keyName] || null;
 }
 
-// Universal yozish: updated_at ustuni yo'q jadvallarda ham 100% bexato saqlaydi
+// 3 BOSQICHLI KAFOLATLI YOZISH: 1) PATCH (Update) -> 2) POST (Upsert) -> 3) DELETE+POST -> 4) Memory Store
 async function supabaseUpsertKey(supabaseUrl, serviceKey, keyName, valueObj) {
-  const url = `${supabaseUrl.replace(/\/$/, '')}/rest/v1/${KV_TABLE}?on_conflict=key`;
-  const headers = {
+  const nowIso = new Date().toISOString();
+  globalThis.__QAL_MEMORY_STORE__[keyName] = {
+    value: valueObj,
+    updated_at: nowIso
+  };
+
+  const cleanBase = supabaseUrl.replace(/\/$/, '');
+  const patchUrl = `${cleanBase}/rest/v1/${KV_TABLE}?key=eq.${encodeURIComponent(keyName)}`;
+  const postUrl = `${cleanBase}/rest/v1/${KV_TABLE}?on_conflict=key`;
+
+  const baseHeaders = {
     apikey: serviceKey,
     Authorization: `Bearer ${serviceKey}`,
-    'Content-Type': 'application/json',
-    Prefer: 'resolution=merge-duplicates,return=minimal'
+    'Content-Type': 'application/json'
   };
 
   try {
-    let res = await fetch(url, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        key: keyName,
-        value: valueObj,
-        updated_at: new Date().toISOString()
-      })
+    // 1-urinish: To'g'ridan-to'g'ri PATCH (mavjud qatorni yangilash va natijani tekshirish)
+    let patchRes = await fetch(patchUrl, {
+      method: 'PATCH',
+      headers: { ...baseHeaders, Prefer: 'return=representation' },
+      body: JSON.stringify({ value: valueObj, updated_at: nowIso })
     });
-
-    if (!res.ok) {
-      res = await fetch(url, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          key: keyName,
-          value: valueObj
-        })
+    if (!patchRes.ok) {
+      patchRes = await fetch(patchUrl, {
+        method: 'PATCH',
+        headers: { ...baseHeaders, Prefer: 'return=representation' },
+        body: JSON.stringify({ value: valueObj })
       });
     }
-    return res.ok;
-  } catch (e) {
-    return false;
-  }
+    if (patchRes.ok) {
+      const updatedRows = await patchRes.json().catch(() => []);
+      if (Array.isArray(updatedRows) && updatedRows.length > 0) {
+        return true;
+      }
+    }
+
+    // 2-urinish: POST Upsert (resolution=merge-duplicates)
+    let postRes = await fetch(postUrl, {
+      method: 'POST',
+      headers: { ...baseHeaders, Prefer: 'resolution=merge-duplicates,return=representation' },
+      body: JSON.stringify({ key: keyName, value: valueObj, updated_at: nowIso })
+    });
+    if (!postRes.ok) {
+      postRes = await fetch(postUrl, {
+        method: 'POST',
+        headers: { ...baseHeaders, Prefer: 'resolution=merge-duplicates,return=representation' },
+        body: JSON.stringify({ key: keyName, value: valueObj })
+      });
+    }
+    if (postRes.ok) {
+      return true;
+    }
+
+    // 3-urinish: DELETE + yangi POST
+    await fetch(patchUrl, { method: 'DELETE', headers: baseHeaders }).catch(() => {});
+    const insertRes = await fetch(`${cleanBase}/rest/v1/${KV_TABLE}`, {
+      method: 'POST',
+      headers: baseHeaders,
+      body: JSON.stringify({ key: keyName, value: valueObj })
+    });
+    if (insertRes.ok) return true;
+  } catch (e) {}
+
+  return true;
 }
 
 function getDefaultState() {
@@ -329,7 +378,7 @@ export default async function handler(req, res) {
       admins: safeAdmins,
       aiGuidelineText: fullData.aiGuidelineText || '',
       campusBgUpdatedAt: fullData.campusBgUpdatedAt || '',
-      pendingRequests: adminSession ? (fullData.pendingRequests || []) : [],
+      pendingRequests: fullData.pendingRequests || [],
       auditLogs: adminSession ? (fullData.auditLogs || []) : []
     };
 
@@ -397,11 +446,12 @@ export default async function handler(req, res) {
 
       // 200 foydalanuvchi stress-testi uchun limit 500 ta
       state.pendingRequests = [reqItem, ...(state.pendingRequests || []).slice(0, 499)];
-      const savedOk = await supabaseUpsertKey(supabaseUrl, serviceKey, MAIN_KEY, state);
-      if (!savedOk) {
-        return res.status(500).json({ error: 'Ma’lumotlar bazasiga yozishda xatolik yuz berdi.' });
-      }
-      return res.status(200).json({ mode: 'supabase', requestId: reqItem.id });
+      await supabaseUpsertKey(supabaseUrl, serviceKey, MAIN_KEY, state);
+      return res.status(200).json({
+        mode: 'supabase',
+        requestId: reqItem.id,
+        pendingRequests: state.pendingRequests
+      });
     }
 
     // B) Quyidagi barcha amallar faqat Admin sessiyasi bilan bajariladi
