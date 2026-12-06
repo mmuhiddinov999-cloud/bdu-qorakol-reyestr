@@ -1236,7 +1236,7 @@
                 return;
               }
             } catch (err) {}
-            showToast('Sertifikat ma’muriyat tasdig‘i (Moderatsiya) uchun yuborildi!');
+            setPendingRequests((prev) => [{ id: 'REQ-' + Date.now(), ...publicPayload, date: today }, ...prev]); showToast('Sertifikat ma’muriyat tasdig‘i (Moderatsiya) uchun yuborildi!');
           }
         } else {
           const target = existingStudentMatch;
@@ -1290,7 +1290,7 @@
                 return;
               }
             } catch (err) {}
-            showToast('Sertifikat ma’muriyat tasdig‘i (Moderatsiya) uchun yuborildi!');
+            setPendingRequests((prev) => [{ id: 'REQ-' + Date.now(), ...publicPayload, date: today }, ...prev]); showToast('Sertifikat ma’muriyat tasdig‘i (Moderatsiya) uchun yuborildi!');
           }
         }
 
