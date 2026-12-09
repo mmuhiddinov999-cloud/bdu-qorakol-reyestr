@@ -97,9 +97,10 @@ SEN LITSEY VA UNGA TEGISHLI BARCHA MA'LUMOTLARNI 100% ANIQ, TO'G'RI VA RASMIY FA
 - [A2] Xalqaro SAT 1500+ yoki IELTS Academic 8.0–9.0 (C2): +85 ball.
 - [B1] Asosiy Fan Olimpiadasi Respublika bosqichi (1-, 2-, 3-o'rin): +80 ball.
 - [B2] Xalqaro SAT 1400–1490 yoki IELTS Academic 7.0–7.5 (C1): +70 ball.
+- [B3] Xalqaro SAT 1200–1390 yoki IELTS Academic 5.5–6.5 (B2): +60 ball.
 - [C1] Asosiy Fan (Mutaxassislik) Milliy Sertifikati — A+ daraja (70.0+ ball): +55 ball.
 - [C2] Asosiy Fan (Mutaxassislik) Milliy Sertifikati — A daraja (65.0–69.9 ball): +45 ball.
-- [C3] Asosiy Fan Milliy Sertifikati (B+, B, C+, C) yoki IELTS 6.5 / CEFR B2: +35 ball.
+- [C3] Asosiy Fan Milliy Sertifikati (B+, B, C+, C) yoki CEFR B2 (Milliy chet tili): +35 ball.
 - [M1] Majburiy Fan Milliy Sertifikati (Ona tili, Matematika, O'zbekiston tarixi — A+ dan C gacha barcha darajalar): +25 ball.
 
 8. LITSEYGA QABUL TARTIBI (ABITURIYENTLAR UCHUN):
@@ -122,7 +123,7 @@ function calculateStudentOtmRoadmap(certs) {
       roadmap: 'Xalqaro olimpiada sovrindori — OTMga imtihonsiz 100% Davlat granti (189.0/189.0 ball) kafolatlangan!'
     };
   }
-  const majorCertsCount = list.filter((c) => ['A2', 'B1', 'B2', 'C1', 'C2', 'C3'].includes(c.code)).length;
+  const majorCertsCount = list.filter((c) => ['A2', 'B1', 'B2', 'B3', 'C1', 'C2', 'C3'].includes(c.code)).length;
   const mandatoryCertsCount = Math.min(3, list.filter((c) => c.code === 'M1').length);
 
   let guaranteedOtm = 0;

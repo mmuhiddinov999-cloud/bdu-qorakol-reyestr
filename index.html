@@ -244,6 +244,15 @@
         privilege: 'Chet tilidan 100% maksimal ball'
       },
       {
+        id: 'intl_mid_cert',
+        code: 'B3',
+        subjectType: 'Xalqaro Sertifikat',
+        category: 'SAT / IELTS',
+        name: 'Xalqaro SAT 1200–1390 yoki IELTS Academic 5.5 – 6.5 (B2)',
+        points: 60,
+        privilege: 'Xalqaro til yoki matematika yo‘nalishida yuqori imtiyoz'
+      },
+      {
         id: 'major_aplus',
         code: 'C1',
         subjectType: 'Asosiy Fan (Mutaxassislik)',
@@ -266,7 +275,7 @@
         code: 'C3',
         subjectType: 'Asosiy Fan (Mutaxassislik)',
         category: 'Milliy Sertifikat (Asosiy Fan)',
-        name: 'Asosiy Fan Milliy Sertifikati (B+, B, C+, C) yoki IELTS 6.5 / CEFR B2',
+        name: 'Asosiy Fan Milliy Sertifikati (B+, B, C+, C) yoki CEFR B2 (Milliy chet tili)',
         points: 35,
         privilege: 'Asosiy fandan proporsional imtiyozli ball (yoki Chet tili 100%)'
       },
@@ -310,9 +319,10 @@
 - [A2] Xalqaro SAT 1500+ yoki IELTS Academic 8.0–9.0 (C2): +85 ball.
 - [B1] Asosiy Fan Olimpiadasi Respublika bosqichi (1-, 2-, 3-o'rin): +80 ball.
 - [B2] Xalqaro SAT 1400–1490 yoki IELTS Academic 7.0–7.5 (C1): +70 ball.
+- [B3] Xalqaro SAT 1200–1390 yoki IELTS Academic 5.5–6.5 (B2): +60 ball.
 - [C1] Asosiy Fan (Mutaxassislik) Milliy Sertifikati — A+ daraja (70.0+ ball): +55 ball.
 - [C2] Asosiy Fan (Mutaxassislik) Milliy Sertifikati — A daraja (65.0–69.9 ball): +45 ball.
-- [C3] Asosiy Fan Milliy Sertifikati (B+, B, C+, C) yoki IELTS 6.5 / CEFR B2: +35 ball.
+- [C3] Asosiy Fan Milliy Sertifikati (B+, B, C+, C) yoki CEFR B2 (Milliy chet tili): +35 ball.
 - [M1] Majburiy Fan Milliy Sertifikati (Ona tili, Matematika, O'zbekiston tarixi — A+ dan C gacha BARCHA darajalar): +25 ball (Sababi: UZBMB qoidasiga ko'ra majburiy fandan olingan har qanday darajadagi sertifikat abituriyentga kirish imtihonida 100% maksimal 11 ball beradi).
 
 6. AXBOROT XAVFSIZLIGI QOIDASI:
@@ -1927,7 +1937,7 @@
             .join('\n');
 
           const hasIntlOlymp = certs.some((c) => c.code === 'A1');
-          const majorCertsCount = certs.filter((c) => ['A2', 'B1', 'B2', 'C1', 'C2', 'C3'].includes(c.code)).length;
+          const majorCertsCount = certs.filter((c) => ['A2', 'B1', 'B2', 'B3', 'C1', 'C2', 'C3'].includes(c.code)).length;
           const mandatoryCertsCount = Math.min(3, certs.filter((c) => c.code === 'M1').length);
           let guaranteedOtm = 0;
           if (hasIntlOlymp) {
@@ -1999,7 +2009,7 @@
 
         // 10. ASOSIY FAN VA UMUMIY BALLAR SHKALASI
         if (q.includes('asosiy') || q.includes('shkala') || q.includes('ball') || q.includes('ielts') || q.includes('sat')) {
-          return `📊 **BDU Qorako‘l Akademik Litseyi Rasmiy Ballar Shkalasi:**\n• **[A1] Xalqaro Fan Olimpiadasi (IMO, IPhO, IChO, IBO, IOI, IZhO):** +100 ball\n• **[A2] Xalqaro SAT 1500+ yoki IELTS 8.0–9.0 (C2):** +85 ball\n• **[B1] Respublika Fan Olimpiadasi (1-, 2-, 3-o‘rin):** +80 ball\n• **[B2] Xalqaro SAT 1400–1490 yoki IELTS 7.0–7.5 (C1):** +70 ball\n• **[C1] Asosiy Fan Milliy Sertifikati — A+ daraja (70.0+):** +55 ball\n• **[C2] Asosiy Fan Milliy Sertifikati — A daraja (65.0–69.9):** +45 ball\n• **[C3] Asosiy Fan (B+, B, C+, C) yoki IELTS 6.5 / CEFR B2:** +35 ball\n• **[M1] Majburiy Fan Milliy Sertifikati (A+ dan C gacha):** +25 ball`;
+          return `📊 **BDU Qorako‘l Akademik Litseyi Rasmiy Ballar Shkalasi:**\n• **[A1] Xalqaro Fan Olimpiadasi (IMO, IPhO, IChO, IBO, IOI, IZhO):** +100 ball\n• **[A2] Xalqaro SAT 1500+ yoki IELTS 8.0–9.0 (C2):** +85 ball\n• **[B1] Respublika Fan Olimpiadasi (1-, 2-, 3-o‘rin):** +80 ball\n• **[B2] Xalqaro SAT 1400–1490 yoki IELTS 7.0–7.5 (C1):** +70 ball\n• **[C1] Asosiy Fan Milliy Sertifikati — A+ daraja (70.0+):** +55 ball\n• **[C2] Asosiy Fan Milliy Sertifikati — A daraja (65.0–69.9):** +45 ball\n• **[C3] Asosiy Fan (B+, B, C+, C) yoki CEFR B2 (Milliy chet tili):** +35 ball\n• **[M1] Majburiy Fan Milliy Sertifikati (A+ dan C gacha):** +25 ball`;
         }
 
         // 11. GURUHLAR VA 5 TA BO'LIM TUZILMASI + YETAKCHI GURUH

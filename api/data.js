@@ -1,4 +1,4 @@
-﻿import crypto from 'crypto';
+import crypto from 'crypto';
 
 const KV_TABLE = 'qal_kv_store';
 const MAIN_KEY = 'qal_platform_state_v7';
@@ -15,6 +15,7 @@ const OFFICIAL_RULE_POINTS = {
   A2: 85,
   B1: 80,
   B2: 70,
+  B3: 60,
   C1: 55,
   C2: 45,
   C3: 35,
