@@ -575,6 +575,11 @@
       const [editStudentGroup, setEditStudentGroup] = useState('101');
       const [editingCert, setEditingCert] = useState(null);
       const [editCertTitle, setEditCertTitle] = useState('');
+      const [editCertRuleId, setEditCertRuleId] = useState('major_aplus');
+      const [editCertVerifyCode, setEditCertVerifyCode] = useState('');
+      const [editCertTeacherName, setEditCertTeacherName] = useState('');
+      const [addModalMode, setAddModalMode] = useState('new');
+      const [upgradeTargetCertId, setUpgradeTargetCertId] = useState('');
 
       // Sertifikat tekshiruvi
       const [verifyLookup, setVerifyLookup] = useState('');
@@ -1008,6 +1013,25 @@
         ) || null;
       }, [students, studentInputName, studentInputGroup]);
 
+      useEffect(() => {
+        if (!existingStudentMatch || !(existingStudentMatch.certificates || []).length) {
+          if (addModalMode !== 'new') setAddModalMode('new');
+          if (upgradeTargetCertId) setUpgradeTargetCertId('');
+          return;
+        }
+        if (
+          addModalMode === 'upgrade' &&
+          !existingStudentMatch.certificates.some((c) => c.id === upgradeTargetCertId)
+        ) {
+          setUpgradeTargetCertId(existingStudentMatch.certificates[0].id);
+        }
+      }, [existingStudentMatch, addModalMode, upgradeTargetCertId]);
+
+      const selectedUpgradeCert = useMemo(() => {
+        if (!existingStudentMatch || addModalMode !== 'upgrade') return null;
+        return (existingStudentMatch.certificates || []).find((c) => c.id === upgradeTargetCertId) || null;
+      }, [existingStudentMatch, addModalMode, upgradeTargetCertId]);
+
       // ADMIN KIRISH
       const handleAdminLogin = async (e) => {
         e.preventDefault();
@@ -1272,7 +1296,96 @@
           }
         } else {
           const target = existingStudentMatch;
-          if (currentAdmin) {
+          if (addModalMode === 'upgrade' && selectedUpgradeCert) {
+            const oldPts = Number(selectedUpgradeCert.points || 0);
+            const diffPts = Number(rule.points) - oldPts;
+            if (!currentAdmin && diffPts < 0) {
+              showToast('Sertifikat darajasini pasaytirish mumkin emas. Yuqori yoki mos toifani tanlang.');
+              return;
+            }
+            if (
+              !currentAdmin &&
+              diffPts === 0 &&
+              certTitle.toLowerCase() === String(selectedUpgradeCert.title || '').trim().toLowerCase()
+            ) {
+              showToast('Yangi daraja yoki yangilangan sertifikat nomini kiriting (masalan: C+ / B+ / A / A+).');
+              return;
+            }
+            if (currentAdmin) {
+              const upgradedCertObj = {
+                ...certObj,
+                id: selectedUpgradeCert.id,
+                upgradedFrom: {
+                  title: selectedUpgradeCert.title,
+                  code: selectedUpgradeCert.code,
+                  points: oldPts,
+                  date: selectedUpgradeCert.date || ''
+                }
+              };
+              const nextStudents = mergeDuplicateStudentsList(
+                students.map((st) =>
+                  st.id === target.id
+                    ? {
+                        ...st,
+                        certificates: (st.certificates || []).map((c) =>
+                          c.id === selectedUpgradeCert.id ? upgradedCertObj : c
+                        )
+                      }
+                    : st
+                )
+              );
+              const nextTeachers = newTeacherObj ? [...teachers, newTeacherObj] : teachers;
+              setStudents(nextStudents);
+              if (newTeacherObj) setTeachers(nextTeachers);
+              const diffText = diffPts > 0 ? `+${diffPts} ball` : diffPts === 0 ? 'Daraja yangilandi' : `${diffPts} ball`;
+              const logMsg = `${target.name} (${target.group}-guruh) sertifikati yangilandi: ${selectedUpgradeCert.title} → ${certTitle} (${diffText})`;
+              appendAuditLog(logMsg, false);
+              await pushAtomicActionToCentralDb({
+                action: 'upgrade_certificate',
+                studentId: target.id,
+                certId: selectedUpgradeCert.id,
+                certificate: upgradedCertObj,
+                newTeacher: newTeacherObj,
+                recordUpgrade: true,
+                auditLogText: logMsg
+              });
+              showToast(`${target.name} sertifikati yangilandi (${diffText})!`);
+            } else {
+              const publicPayload = {
+                isNewStudent: false,
+                isUpgrade: true,
+                targetCertId: selectedUpgradeCert.id,
+                oldCertTitle: selectedUpgradeCert.title,
+                oldCode: selectedUpgradeCert.code,
+                oldPoints: oldPts,
+                studentId: target.id,
+                studentName: target.name,
+                group: target.group,
+                course: target.course || grpObj.course,
+                department: target.department || grpObj.department,
+                certTitle,
+                subjectType: rule.subjectType,
+                category: rule.category,
+                code: rule.code,
+                points: rule.points,
+                verifyCode,
+                teacherName: certTeacherName.trim()
+              };
+              try {
+                const pubRes = await fetch('/api/data', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ publicSubmit: publicPayload })
+                });
+                if (pubRes.status === 409) {
+                  showToast('Diqqat: Ushbu yangilash so‘rovi allaqachon moderatsiya navbatiga yuborilgan!');
+                  return;
+                }
+              } catch (err) {}
+              setPendingRequests((prev) => [{ id: 'REQ-' + Date.now(), ...publicPayload, date: today }, ...prev]);
+              showToast('Sertifikat darajasini yangilash so‘rovi ma’muriyat tasdig‘i uchun yuborildi!');
+            }
+          } else if (currentAdmin) {
             const nextStudents = mergeDuplicateStudentsList(
               students.map((st) =>
                 st.id === target.id ? { ...st, certificates: [certObj, ...(st.certificates || [])] } : st
@@ -1334,6 +1447,8 @@
           setCertTitleInput('');
           setVerifyCodeInput('');
           setCertTeacherName('');
+          setAddModalMode('new');
+          setUpgradeTargetCertId('');
           setIsAddModalOpen(false);
         }
       };
@@ -1364,12 +1479,34 @@
               String(st.group).trim() === String(req.group).trim())
         );
 
+        const isUpgradeReq = Boolean(req.isUpgrade && req.targetCertId);
         let nextStudents;
         if (matchedExisting) {
           nextStudents = mergeDuplicateStudentsList(
-            students.map((st) =>
-              st.id === matchedExisting.id ? { ...st, certificates: [certObj, ...(st.certificates || [])] } : st
-            )
+            students.map((st) => {
+              if (st.id !== matchedExisting.id) return st;
+              const list = Array.isArray(st.certificates) ? st.certificates : [];
+              if (isUpgradeReq && list.some((c) => c.id === req.targetCertId)) {
+                return {
+                  ...st,
+                  certificates: list.map((c) =>
+                    c.id === req.targetCertId
+                      ? {
+                          ...certObj,
+                          id: c.id,
+                          upgradedFrom: {
+                            title: c.title,
+                            code: c.code,
+                            points: Number(c.points || 0),
+                            date: c.date || ''
+                          }
+                        }
+                      : c
+                  )
+                };
+              }
+              return { ...st, certificates: [certObj, ...list] };
+            })
           );
         } else {
           nextStudents = mergeDuplicateStudentsList([
@@ -1409,6 +1546,7 @@
           action: 'approve_request',
           requestId: req.id,
           existingStudentId: matchedExisting ? matchedExisting.id : null,
+          targetCertId: isUpgradeReq ? req.targetCertId : null,
           certificate: certObj,
           newStudent: matchedExisting
             ? null
@@ -1518,26 +1656,59 @@
       const handleSaveEditCertificate = async (e) => {
         e.preventDefault();
         if (!editingCert || !editCertTitle.trim()) return;
+        const rule =
+          CERTIFICATE_RULES.find((r) => r.id === editCertRuleId) ||
+          CERTIFICATE_RULES.find((r) => r.code === editingCert.cert.code) ||
+          CERTIFICATE_RULES[0];
+        const oldCert = editingCert.cert;
+        const oldPts = Number(oldCert.points || 0);
+        const diffPts = Number(rule.points) - oldPts;
+        const isLevelUpgrade = editingCert.mode === 'upgrade' || rule.code !== oldCert.code;
+        const updatedCert = {
+          ...oldCert,
+          title: editCertTitle.trim(),
+          category: rule.category,
+          subjectType: rule.subjectType,
+          code: rule.code,
+          points: rule.points,
+          verifyCode: editCertVerifyCode.trim() || oldCert.verifyCode,
+          teacherName: editCertTeacherName.trim(),
+          date: isLevelUpgrade ? new Date().toISOString().split('T')[0] : oldCert.date
+        };
+        if (isLevelUpgrade) {
+          updatedCert.upgradedFrom = {
+            title: oldCert.title,
+            code: oldCert.code,
+            points: oldPts,
+            date: oldCert.date || ''
+          };
+        }
         const nextStudents = students.map((s) => {
           if (s.id !== editingCert.studentId) return s;
           return {
             ...s,
             certificates: (s.certificates || []).map((c) =>
-              c.id === editingCert.cert.id ? { ...c, title: editCertTitle.trim() } : c
+              c.id === oldCert.id ? updatedCert : c
             )
           };
         });
         setStudents(nextStudents);
+        const diffLabel = diffPts > 0 ? `+${diffPts} ball` : diffPts === 0 ? 'Daraja yangilandi' : `${diffPts} ball`;
+        const logMsg = isLevelUpgrade
+          ? `Sertifikat darajasi yangilandi: ${oldCert.title} → ${updatedCert.title} (${diffLabel})`
+          : `Sertifikat tahrirlandi: ${updatedCert.title}`;
         await pushAtomicActionToCentralDb({
-          action: 'edit_certificate',
+          action: 'upgrade_certificate',
           studentId: editingCert.studentId,
-          certId: editingCert.cert.id,
-          title: editCertTitle.trim()
+          certId: oldCert.id,
+          certificate: updatedCert,
+          recordUpgrade: isLevelUpgrade,
+          auditLogText: logMsg
         });
-        appendAuditLog(`Sertifikat tahrirlandi: ${editCertTitle.trim()}`);
+        appendAuditLog(logMsg, false);
         setEditingCert(null);
         setSelectedStudentModal(null);
-        showToast('Sertifikat nomi yangilandi!');
+        showToast(isLevelUpgrade ? `Sertifikat darajasi yangilandi (${diffLabel})!` : 'Sertifikat ma’lumotlari yangilandi!');
       };
 
       const handleDeleteTeacher = async (teacherName) => {
@@ -3251,9 +3422,23 @@
                           {pendingRequests.map((req) => (
                             <div key={req.id} className="p-4 rounded-2xl border border-slate-200 bg-white/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                               <div>
-                                <div className="font-display font-bold text-sm text-[#0B192C]">
-                                  {req.studentName} ({req.group}-guruh)
+                                <div className="font-display font-bold text-sm text-[#0B192C] flex flex-wrap items-center gap-2">
+                                  <span>{req.studentName} ({req.group}-guruh)</span>
+                                  {req.isUpgrade && (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-mono font-bold uppercase">
+                                      <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                        <path d="M12 19V5" />
+                                        <path d="M5 12l7-7 7 7" />
+                                      </svg>
+                                      Daraja Yangilash
+                                    </span>
+                                  )}
                                 </div>
+                                {req.isUpgrade && req.oldCertTitle && (
+                                  <div className="text-[11px] font-mono text-emerald-700 mt-0.5">
+                                    Eski: {req.oldCertTitle} ([{req.oldCode}], +{req.oldPoints}) → Yangi: {req.certTitle} ([{req.code}], +{req.points})
+                                  </div>
+                                )}
                                 <div className="text-xs text-slate-600">
                                   {req.certTitle} • Kod: <strong>{req.verifyCode}</strong>
                                   {req.teacherName ? ` • Ustoz: ${req.teacherName}` : ''}
@@ -3261,7 +3446,11 @@
                               </div>
                               <div className="flex items-center gap-2">
                                 <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-900 font-mono font-bold text-xs">
-                                  +{req.points} ball
+                                  {req.isUpgrade
+                                    ? (Number(req.points || 0) - Number(req.oldPoints || 0) > 0
+                                        ? `+${Number(req.points || 0) - Number(req.oldPoints || 0)} ball`
+                                        : 'Daraja yangilandi')
+                                    : `+${req.points} ball`}
                                 </span>
                                 <button
                                   onClick={() => handleApprovePending(req)}
@@ -3755,9 +3944,85 @@
                     </div>
                   )}
 
+                  {existingStudentMatch && (existingStudentMatch.certificates || []).length > 0 && (
+                    <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAddModalMode('new');
+                            setUpgradeTargetCertId('');
+                          }}
+                          className={`btn-apple py-2 px-3 text-[11px] font-display font-bold cursor-pointer inline-flex items-center justify-center gap-1.5 ${
+                            addModalMode === 'new'
+                              ? 'bg-[#0B192C] text-amber-400'
+                              : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M12 5v14" />
+                            <path d="M5 12h14" />
+                          </svg>
+                          <span>Yangi sertifikat</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAddModalMode('upgrade');
+                            const firstCert = existingStudentMatch.certificates[0];
+                            if (firstCert) {
+                              setUpgradeTargetCertId(firstCert.id);
+                              if (!certTeacherName && firstCert.teacherName) setCertTeacherName(firstCert.teacherName);
+                            }
+                          }}
+                          className={`btn-apple py-2 px-3 text-[11px] font-display font-bold cursor-pointer inline-flex items-center justify-center gap-1.5 ${
+                            addModalMode === 'upgrade'
+                              ? 'bg-emerald-700 text-white'
+                              : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M12 19V5" />
+                            <path d="M5 12l7-7 7 7" />
+                          </svg>
+                          <span>Darajani yangilash</span>
+                        </button>
+                      </div>
+
+                      {addModalMode === 'upgrade' && (
+                        <div className="space-y-1.5">
+                          <label className="block font-display font-bold text-emerald-900 text-[11px]">
+                            Qaysi mavjud sertifikat darajasi yangilanmoqda? (C → C+ → B → B+ → A → A+ / SAT / IELTS):
+                          </label>
+                          <select
+                            value={upgradeTargetCertId}
+                            onChange={(e) => {
+                              const nextId = e.target.value;
+                              setUpgradeTargetCertId(nextId);
+                              const chosen = (existingStudentMatch.certificates || []).find((c) => c.id === nextId);
+                              if (chosen && chosen.teacherName && !certTeacherName) {
+                                setCertTeacherName(chosen.teacherName);
+                              }
+                            }}
+                            className="input-apple w-full px-3.5 py-2.5 text-xs font-medium bg-white"
+                          >
+                            {(existingStudentMatch.certificates || []).map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.title} ([{c.code}], +{c.points} ball – Kod: {c.verifyCode})
+                              </option>
+                            ))}
+                          </select>
+                          <p className="text-[10px] text-slate-500">
+                            Eski sertifikat o‘rniga yangi daraja yoziladi va faqat ballar farqi qo‘shiladi (dublikat bo‘lmaydi).
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   <div>
                     <label className="block font-display font-bold text-slate-700 mb-1">
-                      Sertifikat Toifasi (Asosiy yoki Majburiy fan):
+                      {addModalMode === 'upgrade' ? 'Yangi Sertifikat Toifasi (Yangilangan daraja):' : 'Sertifikat Toifasi (Asosiy yoki Majburiy fan):'}
                     </label>
                     <select
                       value={selectedRuleId}
@@ -3818,9 +4083,9 @@
                       type="submit"
                       className="btn-apple flex-1 py-3.5 bg-[#0B192C] hover:bg-slate-800 text-amber-400 rounded-full font-display font-bold uppercase tracking-wider cursor-pointer"
                     >
-                      {currentAdmin ? '✓ Reyestrga Saqlash' : 'Moderatsiyaga Yuborish'}
+                      {addModalMode === 'upgrade' ? (currentAdmin ? 'Darajani Yangilash' : 'Yangilashni Moderatsiyaga Yuborish') : (currentAdmin ? 'Reyestrga Saqlash' : 'Moderatsiyaga Yuborish')}
                     </button>
-                    {currentAdmin && (
+                    {currentAdmin && addModalMode === 'new' && (
                       <button
                         type="button"
                         onClick={() => saveCertificateOrStudent(true)}
@@ -3889,7 +4154,18 @@
                     {(selectedStudentModal.certificates || []).map((c) => (
                       <div key={c.id} className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex justify-between items-center text-xs gap-2">
                         <div>
-                          <div className="font-bold text-[#0B192C]">{c.title}</div>
+                          <div className="font-bold text-[#0B192C] flex flex-wrap items-center gap-1.5">
+                            <span>{c.title}</span>
+                            {c.upgradedFrom && c.upgradedFrom.title && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-mono font-semibold">
+                                <svg className="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                                  <path d="M12 19V5" />
+                                  <path d="M5 12l7-7 7 7" />
+                                </svg>
+                                <span>{c.upgradedFrom.title} → {c.code}</span>
+                              </span>
+                            )}
+                          </div>
                           <div className="text-[11px] font-mono text-slate-500 mt-0.5">
                             Toifa: {c.subjectType || c.category} • Kod: {c.verifyCode}
                             {c.teacherName ? ` • Ustoz: ${c.teacherName}` : ''}
@@ -3902,8 +4178,31 @@
                               <button
                                 type="button"
                                 onClick={() => {
-                                  setEditingCert({ studentId: selectedStudentModal.id, cert: c });
+                                  const matchedRule = CERTIFICATE_RULES.find((r) => r.code === c.code) || CERTIFICATE_RULES[0];
+                                  setEditingCert({ studentId: selectedStudentModal.id, cert: c, mode: 'upgrade' });
                                   setEditCertTitle(c.title);
+                                  setEditCertRuleId(matchedRule.id);
+                                  setEditCertVerifyCode(c.verifyCode || '');
+                                  setEditCertTeacherName(c.teacherName || '');
+                                }}
+                                className="btn-apple px-2.5 py-1 bg-emerald-50 hover:bg-emerald-600 hover:text-white text-emerald-700 border border-emerald-200 rounded-full text-[11px] font-bold cursor-pointer inline-flex items-center gap-1"
+                                title="Sertifikat darajasini yangilash (C, C+, B, B+, A, A+, SAT, IELTS)"
+                              >
+                                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                  <path d="M12 19V5" />
+                                  <path d="M5 12l7-7 7 7" />
+                                </svg>
+                                <span>Yangilash</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const matchedRule = CERTIFICATE_RULES.find((r) => r.code === c.code) || CERTIFICATE_RULES[0];
+                                  setEditingCert({ studentId: selectedStudentModal.id, cert: c, mode: 'edit' });
+                                  setEditCertTitle(c.title);
+                                  setEditCertRuleId(matchedRule.id);
+                                  setEditCertVerifyCode(c.verifyCode || '');
+                                  setEditCertTeacherName(c.teacherName || '');
                                 }}
                                 className="btn-apple p-1.5 bg-white hover:bg-amber-100 text-slate-700 border border-slate-300 rounded-full text-[11px] font-bold cursor-pointer"
                                 title="Sertifikatni tahrirlash"
@@ -4003,37 +4302,120 @@
             </div>
           )}
 
-          {/* MODAL 5: SERTIFIKAT NOMINI TAHRIRLASH */}
-          {editingCert && (
-            <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-950/55 flex items-center justify-center p-4">
-              <div className="glass-modal rounded-3xl max-w-md w-full overflow-hidden">
-                <div className="bg-[#0B192C] text-white px-6 py-4 flex items-center justify-between">
-                  <span className="font-display font-bold text-base">Sertifikat Nomini Tahrirlash</span>
-                  <button onClick={() => setEditingCert(null)} className="text-slate-400 hover:text-white cursor-pointer">✕</button>
+          {/* MODAL 5: SERTIFIKAT DARAJASINI YANGILASH VA TAHRIRLASH */}
+          {editingCert && (() => {
+            const nextRule =
+              CERTIFICATE_RULES.find((r) => r.id === editCertRuleId) ||
+              CERTIFICATE_RULES.find((r) => r.code === editingCert.cert.code) ||
+              CERTIFICATE_RULES[0];
+            const oldPts = Number(editingCert.cert.points || 0);
+            const diffPts = Number(nextRule.points) - oldPts;
+            const isUpgradeMode = editingCert.mode === 'upgrade';
+            return (
+              <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-950/55 flex items-center justify-center p-4 overflow-y-auto">
+                <div className="glass-modal rounded-3xl max-w-lg w-full overflow-hidden my-8">
+                  <div className="bg-[#0B192C] text-white px-6 py-4 flex items-center justify-between">
+                    <span className="font-display font-bold text-base inline-flex items-center gap-2">
+                      {isUpgradeMode && (
+                        <svg className="w-4 h-4 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M12 19V5" />
+                          <path d="M5 12l7-7 7 7" />
+                        </svg>
+                      )}
+                      <span>{isUpgradeMode ? 'Sertifikat Darajasini Yangilash' : 'Sertifikatni Tahrirlash'}</span>
+                    </span>
+                    <button onClick={() => setEditingCert(null)} className="text-slate-400 hover:text-white cursor-pointer">✕</button>
+                  </div>
+                  <form onSubmit={handleSaveEditCertificate} className="p-6 space-y-4 text-xs">
+                    <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+                      <div>
+                        <div className="text-[10px] font-mono uppercase text-slate-500">Hozirgi sertifikat</div>
+                        <div className="font-bold text-[#0B192C]">{editingCert.cert.title}</div>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-full bg-white border border-slate-200 font-mono font-bold text-slate-700 shrink-0">
+                        [{editingCert.cert.code}] +{oldPts}
+                      </span>
+                    </div>
+
+                    <div>
+                      <label className="block font-display font-bold text-slate-700 mb-1">
+                        Sertifikat Toifasi va Ball Shkalasi:
+                      </label>
+                      <select
+                        value={editCertRuleId}
+                        onChange={(e) => setEditCertRuleId(e.target.value)}
+                        className="input-apple w-full px-4 py-2.5 font-medium"
+                      >
+                        {CERTIFICATE_RULES.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            [{r.code}] {r.name} (+{r.points} ball)
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block font-display font-bold text-slate-700 mb-1">
+                        Fan va yangi daraja nomi (masalan: Matematika C+, B+, A, A+):
+                      </label>
+                      <input
+                        type="text"
+                        value={editCertTitle}
+                        onChange={(e) => setEditCertTitle(e.target.value)}
+                        className="input-apple w-full px-4 py-2.5"
+                        required
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-display font-bold text-slate-700 mb-1">
+                          Tekshiruv / seriya kodi:
+                        </label>
+                        <input
+                          type="text"
+                          value={editCertVerifyCode}
+                          onChange={(e) => setEditCertVerifyCode(e.target.value)}
+                          className="input-apple w-full px-4 py-2.5"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-display font-bold text-slate-700 mb-1">
+                          Fan ustozi F.I.Sh.:
+                        </label>
+                        <input
+                          type="text"
+                          value={editCertTeacherName}
+                          onChange={(e) => setEditCertTeacherName(e.target.value)}
+                          className="input-apple w-full px-4 py-2.5"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="px-4 py-2.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between font-mono text-[11px] text-emerald-900">
+                      <span>+{oldPts} → +{nextRule.points} ball</span>
+                      <span className="font-bold">
+                        {diffPts > 0
+                          ? `Farq: +${diffPts} ball`
+                          : diffPts === 0
+                            ? 'Ball o‘zgarmaydi (daraja yangilanadi)'
+                            : `Farq: ${diffPts} ball`}
+                      </span>
+                    </div>
+
+                    <div className="flex gap-2">
+                      <button type="submit" className="btn-apple flex-1 py-3 bg-[#0B192C] text-amber-400 rounded-full font-display font-bold cursor-pointer">
+                        {isUpgradeMode ? 'Darajani Saqlash' : 'Yangilash'}
+                      </button>
+                      <button type="button" onClick={() => setEditingCert(null)} className="btn-apple px-5 py-3 bg-slate-100 text-slate-700 rounded-full font-display font-bold cursor-pointer">
+                        Bekor qilish
+                      </button>
+                    </div>
+                  </form>
                 </div>
-                <form onSubmit={handleSaveEditCertificate} className="p-6 space-y-4 text-xs">
-                  <div>
-                    <label className="block font-display font-bold text-slate-700 mb-1">Sertifikat va fan nomi:</label>
-                    <input
-                      type="text"
-                      value={editCertTitle}
-                      onChange={(e) => setEditCertTitle(e.target.value)}
-                      className="input-apple w-full px-4 py-2.5"
-                      required
-                    />
-                  </div>
-                  <div className="flex gap-2">
-                    <button type="submit" className="btn-apple flex-1 py-3 bg-[#0B192C] text-amber-400 rounded-full font-display font-bold cursor-pointer">
-                      Yangilash
-                    </button>
-                    <button type="button" onClick={() => setEditingCert(null)} className="btn-apple px-5 py-3 bg-slate-100 text-slate-700 rounded-full font-display font-bold cursor-pointer">
-                      Bekor qilish
-                    </button>
-                  </div>
-                </form>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* MODAL 6: GURUHNI TAHRIRLASH (FAQAT ADMIN UCHUN) */}
           {editingGroup && (

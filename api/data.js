@@ -48,7 +48,17 @@ function sanitizeCertificateServer(cert) {
       String(cert.verifyCode || '').trim().slice(0, 50) ||
       `QAL-${Math.floor(100000 + Math.random() * 900000)}`,
     teacherName: String(cert.teacherName || '').trim().slice(0, 100),
-    date: String(cert.date || new Date().toISOString().slice(0, 10)).slice(0, 20)
+    date: String(cert.date || new Date().toISOString().slice(0, 10)).slice(0, 20),
+    ...(cert.upgradedFrom && typeof cert.upgradedFrom === 'object'
+      ? {
+          upgradedFrom: {
+            title: String(cert.upgradedFrom.title || '').trim().slice(0, 160),
+            code: String(cert.upgradedFrom.code || '').toUpperCase().slice(0, 10),
+            points: Number(cert.upgradedFrom.points || 0),
+            date: String(cert.upgradedFrom.date || '').slice(0, 20)
+          }
+        }
+      : {})
   };
 }
 
@@ -419,7 +429,12 @@ export default async function handler(req, res) {
           String(sub.verifyCode || '').trim().slice(0, 50) ||
           `QAL-${Math.floor(100000 + Math.random() * 900000)}`,
         teacherName: String(sub.teacherName || '').trim().slice(0, 100),
-        date: new Date().toISOString().slice(0, 10)
+        date: new Date().toISOString().slice(0, 10),
+        isUpgrade: Boolean(sub.isUpgrade && sub.targetCertId),
+        targetCertId: String(sub.targetCertId || '').trim().slice(0, 80),
+        oldCertTitle: String(sub.oldCertTitle || '').trim().slice(0, 160),
+        oldCode: String(sub.oldCode || '').trim().toUpperCase().slice(0, 10),
+        oldPoints: Number(sub.oldPoints || 0)
       };
 
       if (!reqItem.studentName || !reqItem.certTitle) {
@@ -530,13 +545,35 @@ export default async function handler(req, res) {
       state.pendingRequests = (state.pendingRequests || []).filter((r) => r.id !== body.requestId);
       const cleanCert = sanitizeCertificateServer(body.certificate);
 
+      const upgradeTargetId = String(
+        body.targetCertId || (approvedReq && approvedReq.isUpgrade ? approvedReq.targetCertId : '') || ''
+      ).trim();
       if (body.existingStudentId && cleanCert) {
         state.students = mergeDuplicateStudentsServer(
-          (state.students || []).map((s) =>
-            s.id === body.existingStudentId
-              ? { ...s, certificates: [cleanCert, ...(s.certificates || [])] }
-              : s
-          )
+          (state.students || []).map((s) => {
+            if (s.id !== body.existingStudentId) return s;
+            const existingCerts = Array.isArray(s.certificates) ? s.certificates : [];
+            if (upgradeTargetId && existingCerts.some((c) => c.id === upgradeTargetId)) {
+              return {
+                ...s,
+                certificates: existingCerts.map((c) =>
+                  c.id === upgradeTargetId
+                    ? {
+                        ...cleanCert,
+                        id: c.id,
+                        upgradedFrom: {
+                          title: c.title,
+                          code: c.code,
+                          points: Number(c.points || 0),
+                          date: c.date || ''
+                        }
+                      }
+                    : c
+                )
+              };
+            }
+            return { ...s, certificates: [cleanCert, ...existingCerts] };
+          })
         );
       } else if (body.newStudent) {
         const cleanNewStudent = {
@@ -593,6 +630,55 @@ export default async function handler(req, res) {
         state,
         adminSession,
         body.auditLogText || `O‘quvchi o‘chirildi: ${targetSt ? targetSt.name : body.studentId}`
+      );
+    } else if (action === 'upgrade_certificate' && body.studentId && body.certId && body.certificate) {
+      const cleanCert = sanitizeCertificateServer(body.certificate);
+      let oldCertSnap = null;
+      let targetStName = body.studentId;
+      let targetStDept = 'Texnika bo‘limi';
+      state.students = mergeDuplicateStudentsServer(
+        (state.students || []).map((s) => {
+          if (s.id !== body.studentId) return s;
+          targetStName = s.name;
+          targetStDept = s.department || targetStDept;
+          return {
+            ...s,
+            certificates: (s.certificates || []).map((c) => {
+              if (c.id !== body.certId) return c;
+              oldCertSnap = {
+                title: c.title,
+                code: c.code,
+                points: Number(c.points || 0),
+                date: c.date || ''
+              };
+              const nextItem = { ...cleanCert, id: c.id };
+              if (body.recordUpgrade === false) {
+                if (c.upgradedFrom) nextItem.upgradedFrom = c.upgradedFrom;
+                else delete nextItem.upgradedFrom;
+              } else {
+                nextItem.upgradedFrom = oldCertSnap;
+              }
+              return nextItem;
+            })
+          };
+        })
+      );
+      if (body.newTeacher && body.newTeacher.name) {
+        state.teachers = ensureTeacherInList(state.teachers, state.archivedTeachers, body.newTeacher);
+      } else if (cleanCert && cleanCert.teacherName) {
+        state.teachers = ensureTeacherInList(state.teachers, state.archivedTeachers, {
+          name: cleanCert.teacherName,
+          department: targetStDept,
+          subject: cleanCert.category
+        });
+      }
+      const diffPts = oldCertSnap ? Number(cleanCert.points || 0) - Number(oldCertSnap.points || 0) : 0;
+      const diffLabel = diffPts > 0 ? '+' + diffPts : String(diffPts);
+      recordServerAuditLog(
+        state,
+        adminSession,
+        body.auditLogText ||
+          `Sertifikat darajasi yangilandi: ${targetStName} (${oldCertSnap ? oldCertSnap.title : ''} → ${cleanCert.title}, farq: ${diffLabel} ball)`
       );
     } else if (action === 'edit_certificate' && body.studentId && body.certId) {
       state.students = (state.students || []).map((s) =>
