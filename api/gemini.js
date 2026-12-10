@@ -300,7 +300,7 @@ async function fetchLiveSupabaseData() {
       })
       .join('\n');
 
-    const contextText = `\n=== SUPABASE JONLI BAZA MA'LUMOTLARI (${state.academicYear || '2025–2026'} O'QUV YILI) ===\nJami faol o'quvchilar: ${ranked.length} nafar | Jami ustozlar: ${rankedTeachers.length} nafar | Bitiruvchilar arxivi: ${graduates.length} nafar\n\nGURUHLAR REYTINGI (101–208):\n${
+    const contextText = `\n=== SUPABASE JONLI BAZA MA'LUMOTLARI (${state.academicYear || '2026–2027'} O'QUV YILI) ===\nJami faol o'quvchilar: ${ranked.length} nafar | Jami ustozlar: ${rankedTeachers.length} nafar | Bitiruvchilar arxivi: ${graduates.length} nafar\n\nGURUHLAR REYTINGI (101–208):\n${
       groupSummary || 'Guruhlar shakllanmoqda.'
     }\n\nUSTOZLAR (O'QITUVCHILAR) REYTINGI VA SHOGIRDLARI:\n${
       teachersSummary || 'Hozircha ustozlar kiritilmoqda.'
@@ -309,7 +309,7 @@ async function fetchLiveSupabaseData() {
     }\n\nBITIRUVCHILAR ARXIVI:\n${gradsSummary || 'Arxiv hozircha bo‘sh.'}\n`;
 
     return {
-      academicYear: state.academicYear || '2025–2026',
+      academicYear: state.academicYear || '2026–2027',
       ranked,
       rankedTeachers,
       groupStats,
@@ -332,7 +332,7 @@ function buildServerSmartReply(promptText, history, dbData) {
   const ranked = dbData ? dbData.ranked : [];
   const rankedTeachers = dbData ? dbData.rankedTeachers : [];
   const groupStats = dbData ? dbData.groupStats : [];
-  const academicYear = dbData ? dbData.academicYear : '2025–2026';
+  const academicYear = dbData ? dbData.academicYear : '2026–2027';
 
   // 1) Aniq o'quvchi (yoki oldingi savoldagi o'quvchi) haqida so'rov
   let targetStudent = ranked.find(

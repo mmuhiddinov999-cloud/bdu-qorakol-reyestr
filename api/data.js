@@ -291,9 +291,182 @@ async function supabaseUpsertKey(supabaseUrl, serviceKey, keyName, valueObj) {
   return true;
 }
 
+function getTashkentNow() {
+  const shifted = new Date(Date.now() + 5 * 60 * 60 * 1000);
+  const year = shifted.getUTCFullYear();
+  const month = shifted.getUTCMonth() + 1;
+  const day = shifted.getUTCDate();
+  const mm = String(month).padStart(2, '0');
+  const dd = String(day).padStart(2, '0');
+  return {
+    year,
+    month,
+    day,
+    dateStr: `${year}-${mm}-${dd}`,
+    iso: shifted.toISOString().replace('T', ' ').slice(0, 19)
+  };
+}
+
+function getDefaultCalendarConfig(nowObj) {
+  const now = nowObj || getTashkentNow();
+  const defaultRolloverYear = now.month >= 8 ? now.year : now.year - 1;
+  return {
+    autoRolloverEnabled: true,
+    yearLabelSwitchMode: 'august',
+    rolloverMonth: 8,
+    rolloverDay: 1,
+    lastAutoRolloverYear: Math.max(2026, defaultRolloverYear),
+    lastCalendarYearNoted: Math.max(2026, now.year)
+  };
+}
+
+function buildAcademicYearLabel(startYear) {
+  return `${startYear}–${startYear + 1}`;
+}
+
+function createRolloverSnapshot(state, reason, nowObj) {
+  const now = nowObj || getTashkentNow();
+  const clone = (v) => JSON.parse(JSON.stringify(v || []));
+  const snap = {
+    id: 'SNAP-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase(),
+    createdAt: now.iso,
+    reason: String(reason || 'Avto-zaxira').slice(0, 180),
+    academicYear: state.academicYear || '2026–2027',
+    studentsCount: Array.isArray(state.students) ? state.students.length : 0,
+    groups: clone(state.groups),
+    students: clone(state.students),
+    graduatesArchive: clone(state.graduatesArchive)
+  };
+  state.rolloverSnapshots = [snap, ...(Array.isArray(state.rolloverSnapshots) ? state.rolloverSnapshots : [])].slice(0, 5);
+  return snap;
+}
+
+function applyScheduledCalendarRollover(state) {
+  if (!state || typeof state !== 'object') return false;
+  const now = getTashkentNow();
+  let changed = false;
+
+  if (!state.calendarConfig || typeof state.calendarConfig !== 'object') {
+    state.calendarConfig = getDefaultCalendarConfig(now);
+    changed = true;
+    const rawYear = String(state.academicYear || '').trim();
+    if (!rawYear || rawYear === '2025–2026' || rawYear === '2025-2026') {
+      const targetStart = now.month >= 8 ? now.year : now.year - 1;
+      state.academicYear = buildAcademicYearLabel(Math.max(2026, targetStart));
+      recordServerAuditLog(
+        state,
+        { admin: { fullName: 'Tizim Taqvimi (Avto)' } },
+        `Joriy o‘quv yili ${state.academicYear} etib yangilandi (mavjud o‘quvchilar daxlsiz saqlandi)`
+      );
+    }
+  }
+
+  const cfg = state.calendarConfig;
+  if (!Array.isArray(state.rolloverSnapshots)) {
+    state.rolloverSnapshots = [];
+    changed = true;
+  }
+
+  // 1-Yanvar: Kalendar yili almashinuvi (UTC+5 Toshkent)
+  if (now.year > Number(cfg.lastCalendarYearNoted || 2026)) {
+    cfg.lastCalendarYearNoted = now.year;
+    changed = true;
+    if (cfg.yearLabelSwitchMode === 'january') {
+      const m = String(state.academicYear || '').match(/(\d{4})/);
+      const curStart = m ? parseInt(m[1], 10) : now.year - 1;
+      if (curStart < now.year) {
+        const prevYr = state.academicYear;
+        state.academicYear = buildAcademicYearLabel(now.year);
+        recordServerAuditLog(
+          state,
+          { admin: { fullName: 'Tizim Taqvimi (1-Yanvar)' } },
+          `1-Yanvar almashinuvi: o‘quv yili yozuvi ${prevYr} → ${state.academicYear} ga yangilandi`
+        );
+      }
+    }
+  }
+
+  // 1-Avgust: Avtomatik kurslar almashinuvi + Avto-Snapshot
+  const rMonth = Number(cfg.rolloverMonth || 8);
+  const rDay = Number(cfg.rolloverDay || 1);
+  const isRolloverDateReached = now.month > rMonth || (now.month === rMonth && now.day >= rDay);
+
+  if (cfg.autoRolloverEnabled !== false && isRolloverDateReached && now.year > Number(cfg.lastAutoRolloverYear || 2026)) {
+    const oldAcademicYear = state.academicYear || buildAcademicYearLabel(now.year - 1);
+    const nextAcademicYear = buildAcademicYearLabel(now.year);
+    const snap = createRolloverSnapshot(
+      state,
+      `1-Avgust avto-almashinuvdan oldingi zaxira (${oldAcademicYear})`,
+      now
+    );
+
+    const groups = Array.isArray(state.groups) ? state.groups : [];
+    const students = Array.isArray(state.students) ? state.students : [];
+    const yearLabel = `${oldAcademicYear} O‘quv Yili Bitiruvchisi`;
+
+    const graduating = students
+      .filter((s) => {
+        const g = groups.find((grp) => grp.code === s.group);
+        return g ? g.course === '2-kurs' : String(s.group || '').startsWith('2');
+      })
+      .map((s) => ({
+        ...s,
+        totalPoints: (s.certificates || []).reduce((sum, c) => sum + Number(c.points || 0), 0),
+        graduatedYear: yearLabel
+      }));
+
+    const firstYearGroups = groups.filter((g) => g.course === '1-kurs');
+    const newSecondYearGroups = firstYearGroups.map((g) => ({
+      code: String(g.code).startsWith('1') ? '2' + String(g.code).slice(1) : '2' + String(g.code),
+      course: '2-kurs',
+      department: g.department
+    }));
+
+    const updatedGroups = [
+      ...firstYearGroups,
+      ...newSecondYearGroups.filter(
+        (ng, idx, self) => ng.code && self.findIndex((x) => x.code === ng.code) === idx
+      )
+    ];
+
+    const promotedStudents = students
+      .filter((s) => {
+        const g = groups.find((grp) => grp.code === s.group);
+        return g ? g.course === '1-kurs' : String(s.group || '').startsWith('1');
+      })
+      .map((s) => {
+        const srcGrp = firstYearGroups.find((g) => g.code === s.group);
+        const nextCode = String(s.group).startsWith('1') ? '2' + String(s.group).slice(1) : '2' + String(s.group);
+        return {
+          ...s,
+          group: nextCode,
+          course: '2-kurs',
+          department: srcGrp ? srcGrp.department : s.department
+        };
+      });
+
+    state.graduatesArchive = [...graduating, ...(Array.isArray(state.graduatesArchive) ? state.graduatesArchive : [])];
+    state.groups = updatedGroups;
+    state.students = mergeDuplicateStudentsServer(promotedStudents);
+    state.academicYear = nextAcademicYear;
+    cfg.lastAutoRolloverYear = now.year;
+
+    recordServerAuditLog(
+      state,
+      { admin: { fullName: 'Tizim Taqvimi (1-Avgust Avto)' } },
+      `1-Avgust avto-almashinuvi (${oldAcademicYear} → ${nextAcademicYear}): ${graduating.length} ta bitiruvchi arxivlandi, ${promotedStudents.length} ta 1-kurs 2-kursga o‘tdi (Zaxira: ${snap.id})`
+    );
+    changed = true;
+  }
+
+  return changed;
+}
+
 function getDefaultState() {
   return {
-    academicYear: '2025–2026',
+    academicYear: '2026–2027',
+    calendarConfig: getDefaultCalendarConfig(),
+    rolloverSnapshots: [],
     groups: [
       { code: '101', course: '1-kurs', department: 'Texnika bo‘limi' },
       { code: '102', course: '1-kurs', department: 'Texnika bo‘limi' },
@@ -370,6 +543,8 @@ export default async function handler(req, res) {
       const initial = getDefaultState();
       await supabaseUpsertKey(supabaseUrl, serviceKey, MAIN_KEY, initial);
       row = { value: initial, updated_at: new Date().toISOString() };
+    } else if (applyScheduledCalendarRollover(row.value)) {
+      await supabaseUpsertKey(supabaseUrl, serviceKey, MAIN_KEY, row.value);
     }
 
     const adminSession = verifySessionCookie(req);
@@ -380,7 +555,9 @@ export default async function handler(req, res) {
       : [];
 
     const responseData = {
-      academicYear: fullData.academicYear || '2025–2026',
+      academicYear: fullData.academicYear || '2026–2027',
+      calendarConfig: fullData.calendarConfig || getDefaultCalendarConfig(),
+      rolloverSnapshots: adminSession ? (fullData.rolloverSnapshots || []) : [],
       groups: fullData.groups || [],
       students: mergeDuplicateStudentsServer(fullData.students || []),
       teachers: fullData.teachers || [],
@@ -479,7 +656,13 @@ export default async function handler(req, res) {
     const action = body.action;
 
     if (
-      (action === 'promote_year' || action === 'restore_backup' || action === 'delete_group') &&
+      (
+        action === 'promote_year' ||
+        action === 'restore_backup' ||
+        action === 'delete_group' ||
+        action === 'restore_snapshot' ||
+        action === 'update_calendar_config'
+      ) &&
       !isHighPrivilegeAdmin(adminSession)
     ) {
       return res.status(403).json({
@@ -775,16 +958,58 @@ export default async function handler(req, res) {
         body.auditLogText || `Ustoz arxivlandi: ${body.teacherName}`
       );
     } else if (action === 'promote_year') {
+      const prevYear = state.academicYear || '2026–2027';
+      const snap = createRolloverSnapshot(state, `Qo‘lda kurs ko‘chirishdan oldingi zaxira (${prevYear})`);
       if (typeof body.academicYear === 'string' && body.academicYear.trim()) {
         state.academicYear = body.academicYear.trim().slice(0, 30);
       }
       if (Array.isArray(body.groups)) state.groups = body.groups;
       if (Array.isArray(body.graduatesArchive)) state.graduatesArchive = body.graduatesArchive;
       if (Array.isArray(body.students)) state.students = mergeDuplicateStudentsServer(body.students);
+      if (!state.calendarConfig) state.calendarConfig = getDefaultCalendarConfig();
+      const ym = String(state.academicYear || '').match(/(\d{4})/);
+      if (ym) {
+        const promotedStartYr = parseInt(ym[1], 10);
+        state.calendarConfig.lastAutoRolloverYear = Math.max(
+          Number(state.calendarConfig.lastAutoRolloverYear || 2026),
+          promotedStartYr
+        );
+      }
       recordServerAuditLog(
         state,
         adminSession,
-        body.auditLogText || `Yangi ${state.academicYear} o‘quv yiliga ko‘chirish bajarildi`
+        body.auditLogText || `Yangi ${state.academicYear} o‘quv yiliga ko‘chirish bajarildi (Zaxira: ${snap.id})`
+      );
+    } else if (action === 'update_calendar_config' && body.calendarConfig && typeof body.calendarConfig === 'object') {
+      const curCfg = state.calendarConfig || getDefaultCalendarConfig();
+      const incoming = body.calendarConfig;
+      state.calendarConfig = {
+        ...curCfg,
+        autoRolloverEnabled: Boolean(incoming.autoRolloverEnabled),
+        yearLabelSwitchMode: incoming.yearLabelSwitchMode === 'january' ? 'january' : 'august'
+      };
+      recordServerAuditLog(
+        state,
+        adminSession,
+        `Taqvim sozlamasi yangilandi: Avto-almashinuv=${state.calendarConfig.autoRolloverEnabled ? 'Yoqiq' : 'O‘chiq'}, Yozuv=${state.calendarConfig.yearLabelSwitchMode === 'january' ? '1-Yanvar' : '1-Avgust'}`
+      );
+    } else if (action === 'restore_snapshot' && body.snapshotId) {
+      const snaps = Array.isArray(state.rolloverSnapshots) ? state.rolloverSnapshots : [];
+      const targetSnap = snaps.find((s) => s.id === body.snapshotId);
+      if (!targetSnap) {
+        return res.status(404).json({ error: 'Tanlangan zaxira nusxasi (Snapshot) topilmadi!' });
+      }
+      const now = getTashkentNow();
+      state.academicYear = targetSnap.academicYear || '2026–2027';
+      if (Array.isArray(targetSnap.groups)) state.groups = targetSnap.groups;
+      if (Array.isArray(targetSnap.students)) state.students = mergeDuplicateStudentsServer(targetSnap.students);
+      if (Array.isArray(targetSnap.graduatesArchive)) state.graduatesArchive = targetSnap.graduatesArchive;
+      if (!state.calendarConfig) state.calendarConfig = getDefaultCalendarConfig(now);
+      state.calendarConfig.lastAutoRolloverYear = Math.max(Number(state.calendarConfig.lastAutoRolloverYear || 2026), now.year);
+      recordServerAuditLog(
+        state,
+        adminSession,
+        `Snapshot zaxiradan tiklandi: ${targetSnap.id} (${targetSnap.academicYear}, ${targetSnap.studentsCount || 0} o‘quvchi)`
       );
     } else if (action === 'restore_backup') {
       if (typeof body.academicYear === 'string' && body.academicYear.trim()) {
@@ -826,7 +1051,9 @@ export default async function handler(req, res) {
       archivedTeachers: state.archivedTeachers,
       graduatesArchive: state.graduatesArchive,
       pendingRequests: state.pendingRequests,
-      auditLogs: state.auditLogs
+      auditLogs: state.auditLogs,
+      calendarConfig: state.calendarConfig || getDefaultCalendarConfig(),
+      rolloverSnapshots: state.rolloverSnapshots || []
     });
   }
 
