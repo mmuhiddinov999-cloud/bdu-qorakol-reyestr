@@ -30,6 +30,25 @@ function normalizeFullName(name) {
     .replace(/\s+/g, ' ');
 }
 
+function sanitizeChampion189Server(item) {
+  if (!item || typeof item !== 'object') return null;
+  const fullName = String(item.fullName || '').trim().replace(/\s+/g, ' ').slice(0, 120);
+  if (!fullName) return null;
+  return {
+    id:
+      item.id && String(item.id).startsWith('CH189-')
+        ? String(item.id).slice(0, 48)
+        : 'CH189-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase(),
+    fullName,
+    group: String(item.group || '').trim().slice(0, 20),
+    year: String(item.year || '2025–2026').trim().slice(0, 24),
+    university: String(item.university || '').trim().slice(0, 140),
+    photoUrl: String(item.photoUrl || '').trim().slice(0, 500),
+    storagePath: String(item.storagePath || '').trim().slice(0, 200),
+    createdAt: String(item.createdAt || new Date().toISOString()).slice(0, 30)
+  };
+}
+
 function sanitizeCertificateServer(cert) {
   if (!cert || typeof cert !== 'object') return null;
   const safeCode = String(cert.code || 'C1').toUpperCase();
@@ -490,6 +509,7 @@ function getDefaultState() {
     teachers: [],
     archivedTeachers: [],
     graduatesArchive: [],
+    champions189: [],
     pendingRequests: [],
     admins: [
       {
@@ -563,6 +583,7 @@ export default async function handler(req, res) {
       teachers: fullData.teachers || [],
       archivedTeachers: fullData.archivedTeachers || [],
       graduatesArchive: fullData.graduatesArchive || [],
+      champions189: Array.isArray(fullData.champions189) ? fullData.champions189 : [],
       admins: safeAdmins,
       aiGuidelineText: fullData.aiGuidelineText || '',
       campusBgUpdatedAt: fullData.campusBgUpdatedAt || '',
@@ -965,6 +986,9 @@ export default async function handler(req, res) {
       }
       if (Array.isArray(body.groups)) state.groups = body.groups;
       if (Array.isArray(body.graduatesArchive)) state.graduatesArchive = body.graduatesArchive;
+      if (Array.isArray(body.champions189)) {
+        state.champions189 = body.champions189.map(sanitizeChampion189Server).filter(Boolean);
+      }
       if (Array.isArray(body.students)) state.students = mergeDuplicateStudentsServer(body.students);
       if (!state.calendarConfig) state.calendarConfig = getDefaultCalendarConfig();
       const ym = String(state.academicYear || '').match(/(\d{4})/);
@@ -1026,6 +1050,43 @@ export default async function handler(req, res) {
       recordServerAuditLog(state, adminSession, 'QAL-AI yo‘riqnomasi yangilandi');
     } else if (action === 'append_audit_log' && body.logEntry) {
       state.auditLogs = [body.logEntry, ...(state.auditLogs || []).slice(0, 99)];
+    } else if (action === 'add_champion_189' && body.champion) {
+      const cleanChamp = sanitizeChampion189Server(body.champion);
+      if (!cleanChamp) {
+        return res.status(400).json({ error: '189.0 ball sohibi F.I.Sh. kiritilishi shart.' });
+      }
+      state.champions189 = [cleanChamp, ...(Array.isArray(state.champions189) ? state.champions189 : [])];
+      recordServerAuditLog(
+        state,
+        adminSession,
+        body.auditLogText || `189.0 ball sohibi qo‘shildi: ${cleanChamp.fullName} (${cleanChamp.group}, ${cleanChamp.year})`
+      );
+    } else if (action === 'edit_champion_189' && body.championId && body.champion) {
+      const existingList = Array.isArray(state.champions189) ? state.champions189 : [];
+      const prevItem = existingList.find((x) => x.id === body.championId);
+      const cleanChamp = sanitizeChampion189Server({
+        ...(prevItem || {}),
+        ...body.champion,
+        id: body.championId
+      });
+      if (!cleanChamp) {
+        return res.status(400).json({ error: '189.0 ball sohibi ma’lumotlari to‘liq emas.' });
+      }
+      state.champions189 = existingList.map((x) => (x.id === body.championId ? cleanChamp : x));
+      recordServerAuditLog(
+        state,
+        adminSession,
+        body.auditLogText || `189.0 ball sohibi yangilandi: ${cleanChamp.fullName} (${cleanChamp.year})`
+      );
+    } else if (action === 'delete_champion_189' && body.championId) {
+      const existingList = Array.isArray(state.champions189) ? state.champions189 : [];
+      const target = existingList.find((x) => x.id === body.championId);
+      state.champions189 = existingList.filter((x) => x.id !== body.championId);
+      recordServerAuditLog(
+        state,
+        adminSession,
+        body.auditLogText || `189.0 ball sohibi o‘chirildi: ${target ? target.fullName : body.championId}`
+      );
     } else if (action === 'update_campus_bg') {
       const imgStr = typeof body.campusBgImage === 'string' ? body.campusBgImage : '';
       const nowIso = imgStr ? new Date().toISOString() : '';
@@ -1050,6 +1111,7 @@ export default async function handler(req, res) {
       teachers: state.teachers,
       archivedTeachers: state.archivedTeachers,
       graduatesArchive: state.graduatesArchive,
+      champions189: state.champions189 || [],
       pendingRequests: state.pendingRequests,
       auditLogs: state.auditLogs,
       calendarConfig: state.calendarConfig || getDefaultCalendarConfig(),

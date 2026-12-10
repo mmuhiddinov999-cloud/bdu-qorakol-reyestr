@@ -516,6 +516,19 @@
       const [teachers, setTeachers] = useState(() => loadSavedData('qal_v6_teachers', []));
       const [archivedTeachers, setArchivedTeachers] = useState(() => loadSavedData('qal_v6_archived_teachers', []));
       const [graduatesArchive, setGraduatesArchive] = useState(() => loadSavedData('qal_v6_graduates', []));
+      const [champions189, setChampions189] = useState(() => loadSavedData('qal_v10_champions_189', []));
+      const [championsYearFilter, setChampionsYearFilter] = useState('Barchasi');
+      const [isChampionModalOpen, setIsChampionModalOpen] = useState(false);
+      const [editingChampion, setEditingChampion] = useState(null);
+      const [champNameInput, setChampNameInput] = useState('');
+      const [champGroupInput, setChampGroupInput] = useState('204-guruh');
+      const [champYearInput, setChampYearInput] = useState('2025–2026');
+      const [champUnivInput, setChampUnivInput] = useState('');
+      const [champPhotoUrl, setChampPhotoUrl] = useState('');
+      const [champStoragePath, setChampStoragePath] = useState('');
+      const [champPhotoInfo, setChampPhotoInfo] = useState('');
+      const [isUploadingChampPhoto, setIsUploadingChampPhoto] = useState(false);
+      const [previewChampionModal, setPreviewChampionModal] = useState(null);
       const [pendingRequests, setPendingRequests] = useState(() => loadSavedData('qal_v6_pending', []));
 
       const [activeTab, setActiveTab] = useState('leaderboard');
@@ -735,6 +748,7 @@
       useEffect(() => { localStorage.setItem('qal_v6_teachers', JSON.stringify(teachers)); }, [teachers]);
       useEffect(() => { localStorage.setItem('qal_v6_archived_teachers', JSON.stringify(archivedTeachers)); }, [archivedTeachers]);
       useEffect(() => { localStorage.setItem('qal_v6_graduates', JSON.stringify(graduatesArchive)); }, [graduatesArchive]);
+      useEffect(() => { localStorage.setItem('qal_v10_champions_189', JSON.stringify(champions189)); }, [champions189]);
       useEffect(() => { localStorage.setItem('qal_v6_pending', JSON.stringify(pendingRequests)); }, [pendingRequests]);
       useEffect(() => { localStorage.setItem('qal_v10_ai_guideline', JSON.stringify(aiGuidelineText)); }, [aiGuidelineText]);
 
@@ -780,6 +794,7 @@
             if (Array.isArray(d.teachers)) setTeachers(d.teachers);
             if (Array.isArray(d.archivedTeachers)) setArchivedTeachers(d.archivedTeachers);
             if (Array.isArray(d.graduatesArchive)) setGraduatesArchive(d.graduatesArchive);
+            if (Array.isArray(d.champions189)) setChampions189(d.champions189);
             if (Array.isArray(d.pendingRequests)) setPendingRequests(d.pendingRequests);
             if (Array.isArray(d.admins) && d.admins.length > 0) setAdminsList(d.admins);
             if (Array.isArray(d.auditLogs)) setAuditLogs(d.auditLogs);
@@ -836,6 +851,7 @@
             if (Array.isArray(result.teachers)) setTeachers(result.teachers);
             if (Array.isArray(result.archivedTeachers)) setArchivedTeachers(result.archivedTeachers);
             if (Array.isArray(result.graduatesArchive)) setGraduatesArchive(result.graduatesArchive);
+            if (Array.isArray(result.champions189)) setChampions189(result.champions189);
             if (Array.isArray(result.pendingRequests)) setPendingRequests(result.pendingRequests);
             if (Array.isArray(result.auditLogs)) setAuditLogs(result.auditLogs);
             if (result.calendarConfig && typeof result.calendarConfig === 'object') setCalendarConfig(result.calendarConfig);
@@ -1993,6 +2009,199 @@
         showToast(`Yangi ${cleanNextYear} o‘quv yiliga o‘tish muvaffaqiyatli bajarildi!`);
       };
 
+      // 189.0 BALL SOHIBLARI GALEREYASI — PORTRET SIQISH VA BOSHQARUV
+      const champions189Years = useMemo(() => {
+        const set = new Set((champions189 || []).map((c) => String(c.year || '').trim()).filter(Boolean));
+        return ['Barchasi', ...Array.from(set).sort().reverse()];
+      }, [champions189]);
+
+      const filteredChampions189 = useMemo(() => {
+        const list = Array.isArray(champions189) ? champions189 : [];
+        if (championsYearFilter === 'Barchasi') return list;
+        return list.filter((c) => String(c.year || '').trim() === championsYearFilter);
+      }, [champions189, championsYearFilter]);
+
+      const getInitialsMonogram = (fullName) => {
+        const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean);
+        if (parts.length === 0) return '189';
+        if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+        return (parts[0][0] + parts[1][0]).toUpperCase();
+      };
+
+      const compressPortraitImage = (file) =>
+        new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('Rasm faylini o‘qib bo‘lmadi.'));
+          reader.onload = () => {
+            const img = new Image();
+            img.onerror = () => reject(new Error('Rasm formati qo‘llab-quvvatlanmaydi.'));
+            img.onload = () => {
+              const targetW = 480;
+              const targetH = 600;
+              const canvas = document.createElement('canvas');
+              canvas.width = targetW;
+              canvas.height = targetH;
+              const ctx = canvas.getContext('2d');
+              ctx.fillStyle = '#0B192C';
+              ctx.fillRect(0, 0, targetW, targetH);
+
+              const srcRatio = img.width / img.height;
+              const targetRatio = targetW / targetH;
+              let sx = 0;
+              let sy = 0;
+              let sw = img.width;
+              let sh = img.height;
+              if (srcRatio > targetRatio) {
+                sw = img.height * targetRatio;
+                sx = (img.width - sw) / 2;
+              } else {
+                sh = img.width / targetRatio;
+                sy = Math.max(0, (img.height - sh) * 0.2);
+              }
+              ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
+              const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+              const approxKb = Math.max(1, Math.round((dataUrl.length * 3) / 4 / 1024));
+              resolve({ dataUrl, approxKb });
+            };
+            img.src = reader.result;
+          };
+          reader.readAsDataURL(file);
+        });
+
+      const openAddChampionModal = () => {
+        if (!currentAdmin) {
+          showToast('189.0 ball sohibini qo‘shish uchun admin sifatida kiring.');
+          return;
+        }
+        setEditingChampion(null);
+        setChampNameInput('');
+        setChampGroupInput('204-guruh');
+        setChampYearInput(academicYear || '2026–2027');
+        setChampUnivInput('');
+        setChampPhotoUrl('');
+        setChampStoragePath('');
+        setChampPhotoInfo('');
+        setIsChampionModalOpen(true);
+      };
+
+      const openEditChampionModal = (champ) => {
+        if (!currentAdmin || !champ) return;
+        setEditingChampion(champ);
+        setChampNameInput(champ.fullName || '');
+        setChampGroupInput(champ.group || '');
+        setChampYearInput(champ.year || academicYear || '2026–2027');
+        setChampUnivInput(champ.university || '');
+        setChampPhotoUrl(champ.photoUrl || '');
+        setChampStoragePath(champ.storagePath || '');
+        setChampPhotoInfo(champ.photoUrl ? 'Mavjud rasm saqlangan' : '');
+        setIsChampionModalOpen(true);
+      };
+
+      const handleChampionPhotoFileChange = async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        if (!/^image\/(jpeg|jpg|png|webp)$/i.test(file.type)) {
+          showToast('Faqat JPG, PNG yoki WEBP rasm tanlang.');
+          return;
+        }
+        setIsUploadingChampPhoto(true);
+        try {
+          const { dataUrl, approxKb } = await compressPortraitImage(file);
+          const upRes = await fetch('/api/upload', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({
+              kind: 'champion_photo',
+              dataUrl
+            })
+          });
+          const upJson = await upRes.json().catch(() => ({}));
+          if (!upRes.ok || !upJson.url) {
+            showToast(upJson.error || 'Rasmni bulutga yuklashda xatolik yuz berdi.');
+            setIsUploadingChampPhoto(false);
+            return;
+          }
+          setChampPhotoUrl(upJson.url);
+          setChampStoragePath(upJson.storagePath || '');
+          setChampPhotoInfo(`Avto-siqildi: 480x600 (${approxKb} KB)`);
+          showToast(`Rasm muvaffaqiyatli yuklandi (${approxKb} KB).`);
+        } catch (err) {
+          showToast(err.message || 'Rasmni qayta ishlashda xatolik.');
+        }
+        setIsUploadingChampPhoto(false);
+      };
+
+      const handleSaveChampion189 = async (e) => {
+        e.preventDefault();
+        if (!currentAdmin) return;
+        const cleanName = champNameInput.trim().replace(/\s+/g, ' ');
+        const cleanGroup = champGroupInput.trim();
+        const cleanYear = champYearInput.trim() || academicYear || '2026–2027';
+        const cleanUniv = champUnivInput.trim();
+        if (!cleanName || !cleanGroup) {
+          showToast('F.I.Sh. va guruh raqamini kiriting.');
+          return;
+        }
+
+        const payload = {
+          id: editingChampion
+            ? editingChampion.id
+            : 'CH189-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase(),
+          fullName: cleanName,
+          group: cleanGroup,
+          year: cleanYear,
+          university: cleanUniv,
+          photoUrl: champPhotoUrl,
+          storagePath: champStoragePath,
+          createdAt: editingChampion ? editingChampion.createdAt : new Date().toISOString()
+        };
+
+        const ok = await pushAtomicActionToCentralDb(
+          editingChampion
+            ? { action: 'edit_champion_189', championId: editingChampion.id, champion: payload }
+            : { action: 'add_champion_189', champion: payload }
+        );
+
+        if (!ok && dbSyncMode === 'supabase') return;
+
+        if (dbSyncMode !== 'supabase') {
+          if (editingChampion) {
+            setChampions189((prev) => prev.map((c) => (c.id === editingChampion.id ? payload : c)));
+          } else {
+            setChampions189((prev) => [payload, ...prev]);
+          }
+        }
+
+        setIsChampionModalOpen(false);
+        setEditingChampion(null);
+        showToast(editingChampion ? '189.0 ball sohibi ma’lumoti yangilandi.' : `${cleanName} 189.0 ball sohiblari galereyasiga qo‘shildi.`);
+      };
+
+      const handleDeleteChampion189 = async (champ) => {
+        if (!currentAdmin || !champ) return;
+        const delKey = `ch189_${champ.id}`;
+        if (confirmDeleteKey !== delKey) {
+          setConfirmDeleteKey(delKey);
+          showToast(`"${champ.fullName}" ni galereyadan o‘chirish uchun tugmani yana bir marta bosing.`);
+          setTimeout(() => setConfirmDeleteKey((prev) => (prev === delKey ? null : prev)), 4000);
+          return;
+        }
+        setConfirmDeleteKey(null);
+        const ok = await pushAtomicActionToCentralDb({
+          action: 'delete_champion_189',
+          championId: champ.id
+        });
+        if (!ok && dbSyncMode === 'supabase') return;
+        if (dbSyncMode !== 'supabase') {
+          setChampions189((prev) => prev.filter((c) => c.id !== champ.id));
+        }
+        if (previewChampionModal && previewChampionModal.id === champ.id) {
+          setPreviewChampionModal(null);
+        }
+        showToast('Galereyadan o‘chirildi.');
+      };
+
       // EXCEL (CSV) VA JSON ZAXIRA
       const handleExportCsv = () => {
         if (rankedStudents.length === 0) {
@@ -3015,6 +3224,176 @@
                     </div>
                   )}
                 </div>
+
+                {/* 5-Blok: 189.0 Ball Sohiblari — Faxriy Galereya */}
+                <section className="glass-apple rounded-3xl p-6 sm:p-7 space-y-6">
+                  <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-4 border-b border-slate-200/80">
+                    <div>
+                      <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#0B192C] text-amber-400 text-[10px] font-mono font-bold uppercase tracking-widest mb-2">
+                        <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M12 2l2.9 6.26L22 9.27l-5 4.87L18.18 22 12 18.56 5.82 22 7 14.14l-5-4.87 7.1-1.01L12 2z" />
+                        </svg>
+                        <span>MAKSIMAL NATIJA • 189.0 / 189.0 BALL</span>
+                      </div>
+                      <h3 className="text-xl sm:text-2xl font-display font-extrabold text-[#0B192C]">
+                        189.0 Ball Sohiblari – Faxriy Galereya
+                      </h3>
+                      <p className="text-xs text-slate-600 mt-1">
+                        OTM kirish imtihonlarida mutlaq maksimal 189.0 ball to‘plagan litsey bitiruvchilari shon-sharaf lavhasi
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {champions189Years.length > 2 && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {champions189Years.map((yr) => (
+                            <button
+                              key={yr}
+                              type="button"
+                              onClick={() => setChampionsYearFilter(yr)}
+                              className={`px-3 py-1.5 rounded-full text-[11px] font-mono font-bold border transition cursor-pointer ${
+                                championsYearFilter === yr
+                                  ? 'bg-[#0B192C] text-amber-400 border-[#0B192C]'
+                                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                              }`}
+                            >
+                              {yr}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      {currentAdmin && (
+                        <button
+                          type="button"
+                          onClick={openAddChampionModal}
+                          className="btn-apple px-4 py-2 bg-[#0B192C] hover:bg-slate-800 text-amber-400 rounded-full text-xs font-display font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M12 5v14" />
+                            <path d="M5 12h14" />
+                          </svg>
+                          <span>Sohib Qo‘shish</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {filteredChampions189.length === 0 ? (
+                    <div className="py-10 px-6 rounded-2xl bg-slate-50/90 border border-dashed border-slate-300 text-center space-y-3">
+                      <div className="w-12 h-12 mx-auto rounded-2xl bg-[#0B192C] text-amber-400 flex items-center justify-center">
+                        <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M12 2l2.9 6.26L22 9.27l-5 4.87L18.18 22 12 18.56 5.82 22 7 14.14l-5-4.87 7.1-1.01L12 2z" />
+                        </svg>
+                      </div>
+                      <div className="font-display font-bold text-sm text-[#0B192C]">
+                        189.0 Ball Sohiblari Galereyasi tayyor
+                      </div>
+                      <p className="text-xs text-slate-600 max-w-md mx-auto">
+                        {currentAdmin
+                          ? 'Birinchi 189.0 ball sohibining portret rasmi, F.I.Sh., guruhi va yilini qo‘shish uchun yuqoridagi "Sohib Qo‘shish" tugmasini bosing.'
+                          : 'Litseyimizning 189.0 ball to‘plagan bitiruvchilari suratlari ma’muriyat tomonidan joylashtirilmoqda.'}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                      {filteredChampions189.map((champ) => (
+                        <article
+                          key={champ.id}
+                          onClick={() => setPreviewChampionModal(champ)}
+                          className="group rounded-3xl overflow-hidden bg-white border border-slate-200/90 shadow-sm hover:shadow-xl hover:-translate-y-0.5 transition-all duration-200 flex flex-col cursor-pointer"
+                        >
+                          <div className="relative aspect-[4/5] bg-[#0B192C] overflow-hidden">
+                            {champ.photoUrl ? (
+                              <img
+                                src={champ.photoUrl}
+                                alt={champ.fullName}
+                                loading="lazy"
+                                className="w-full h-full object-cover object-top group-hover:scale-[1.03] transition-transform duration-300"
+                              />
+                            ) : (
+                              <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-[#0B192C] via-[#13294B] to-[#0B192C] text-amber-400">
+                                <span className="font-display font-extrabold text-4xl tracking-wider">
+                                  {getInitialsMonogram(champ.fullName)}
+                                </span>
+                                <span className="text-[10px] font-mono text-slate-300 uppercase tracking-widest mt-2">
+                                  QAL • 189.0
+                                </span>
+                              </div>
+                            )}
+
+                            <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#0B192C]/85 via-[#0B192C]/30 to-transparent pointer-events-none" />
+
+                            <div className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-[#0B192C]/90 border border-amber-400/40 text-amber-400 font-mono font-bold text-[11px] tracking-wide">
+                              189.0 BALL
+                            </div>
+
+                            <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-white/95 text-[#0B192C] font-mono font-bold text-[10px]">
+                              {champ.year}
+                            </div>
+
+                            {currentAdmin && (
+                              <div
+                                className="absolute bottom-3 right-3 flex items-center gap-1.5 no-print"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => openEditChampionModal(champ)}
+                                  className="p-2 rounded-full bg-white/95 hover:bg-amber-400 text-[#0B192C] shadow cursor-pointer"
+                                  title="Tahrirlash"
+                                >
+                                  <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                                    <path d="M12 20h9" />
+                                    <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                                  </svg>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteChampion189(champ)}
+                                  className={`px-2.5 py-1.5 rounded-full text-[10px] font-bold shadow cursor-pointer inline-flex items-center gap-1 ${
+                                    confirmDeleteKey === `ch189_${champ.id}`
+                                      ? 'bg-red-600 text-white'
+                                      : 'bg-white/95 hover:bg-red-600 hover:text-white text-red-600'
+                                  }`}
+                                  title="O'chirish"
+                                >
+                                  {confirmDeleteKey === `ch189_${champ.id}` ? (
+                                    <span>Tasdiqlang</span>
+                                  ) : (
+                                    <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                                      <polyline points="3 6 5 6 21 6" />
+                                      <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                                      <path d="M10 11v6" />
+                                      <path d="M14 11v6" />
+                                    </svg>
+                                  )}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="p-4 flex-1 flex flex-col justify-between gap-2">
+                            <div>
+                              <h4 className="font-display font-extrabold text-sm text-[#0B192C] leading-snug">
+                                {champ.fullName}
+                              </h4>
+                              {champ.university && (
+                                <p className="text-[11px] text-slate-600 mt-1 line-clamp-2">
+                                  {champ.university}
+                                </p>
+                              )}
+                            </div>
+                            <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-mono text-slate-600">
+                              <span className="font-bold text-[#0B192C]">{champ.group}</span>
+                              <span className="text-emerald-700 font-bold">100% Grant</span>
+                            </div>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  )}
+                </section>
               </div>
             )}
 
@@ -3541,6 +3920,98 @@
                                   className="btn-apple px-3.5 py-1.5 bg-red-600 hover:bg-red-500 text-white rounded-full text-xs font-bold cursor-pointer"
                                 >
                                   Rad etish
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* 189.0 BALL SOHIBLARI GALEREYASI BOSHQARUVI */}
+                    <div className="glass-apple rounded-3xl p-6 space-y-4">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200">
+                        <div>
+                          <span className="text-[11px] font-mono text-amber-700 uppercase font-bold block">
+                            FAXRIY GALEREYA • 189.0 BALL SOHIBLARI ({(champions189 || []).length} TA)
+                          </span>
+                          <h4 className="font-display font-extrabold text-base text-[#0B192C]">
+                            Bosh Sahifadagi "189.0 Ball Sohiblari" Galereyasini Boshqarish
+                          </h4>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={openAddChampionModal}
+                          className="btn-apple px-4 py-2 bg-[#0B192C] hover:bg-slate-800 text-amber-400 rounded-full text-xs font-display font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M12 5v14" />
+                            <path d="M5 12h14" />
+                          </svg>
+                          <span>Yangi 189.0 Sohib Qo‘shish</span>
+                        </button>
+                      </div>
+
+                      {(champions189 || []).length === 0 ? (
+                        <p className="text-xs text-slate-600">
+                          Hozircha 189.0 ball sohiblari kiritilmagan. Rasm, F.I.Sh., guruh va yilni kiritganingizdan so‘ng ular bosh sahifada avtomatik ko‘rinadi.
+                        </p>
+                      ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                          {champions189.map((champ) => (
+                            <div
+                              key={champ.id}
+                              className="p-3 rounded-2xl bg-white border border-slate-200 flex items-center justify-between gap-3"
+                            >
+                              <div className="flex items-center gap-3 min-w-0">
+                                {champ.photoUrl ? (
+                                  <img
+                                    src={champ.photoUrl}
+                                    alt={champ.fullName}
+                                    className="w-11 h-14 rounded-xl object-cover object-top shrink-0 border border-slate-200"
+                                  />
+                                ) : (
+                                  <div className="w-11 h-14 rounded-xl bg-[#0B192C] text-amber-400 font-mono font-bold text-xs flex items-center justify-center shrink-0">
+                                    {getInitialsMonogram(champ.fullName)}
+                                  </div>
+                                )}
+                                <div className="min-w-0">
+                                  <div className="font-display font-bold text-xs text-[#0B192C] truncate">
+                                    {champ.fullName}
+                                  </div>
+                                  <div className="text-[11px] font-mono text-slate-500">
+                                    {champ.group} • {champ.year}
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditChampionModal(champ)}
+                                  className="p-1.5 rounded-full bg-slate-100 hover:bg-amber-100 text-slate-700 cursor-pointer"
+                                  title="Tahrirlash"
+                                >
+                                  <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                                    <path d="M12 20h9" />
+                                    <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                                  </svg>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteChampion189(champ)}
+                                  className={`px-2 py-1 rounded-full text-[10px] font-bold cursor-pointer ${
+                                    confirmDeleteKey === `ch189_${champ.id}`
+                                      ? 'bg-red-600 text-white'
+                                      : 'bg-red-50 hover:bg-red-600 hover:text-white text-red-600'
+                                  }`}
+                                  title="O'chirish"
+                                >
+                                  {confirmDeleteKey === `ch189_${champ.id}` ? 'O‘chir?' : (
+                                    <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                                      <polyline points="3 6 5 6 21 6" />
+                                      <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                                    </svg>
+                                  )}
                                 </button>
                               </div>
                             </div>
@@ -4672,6 +5143,212 @@
                     </button>
                   </div>
                 </form>
+              </div>
+            </div>
+          )}
+
+          {/* MODAL 6B: 189.0 BALL SOHIBI QO'SHISH / TAHRIRLASH */}
+          {isChampionModalOpen && (
+            <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4 overflow-y-auto">
+              <div className="glass-modal rounded-3xl max-w-lg w-full overflow-hidden my-8">
+                <div className="bg-[#0B192C] text-white px-6 py-4 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <svg className="w-4 h-4 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M12 2l2.9 6.26L22 9.27l-5 4.87L18.18 22 12 18.56 5.82 22 7 14.14l-5-4.87 7.1-1.01L12 2z" />
+                    </svg>
+                    <span className="font-display font-bold text-base">
+                      {editingChampion ? '189.0 Ball Sohibini Tahrirlash' : '189.0 Ball Sohibini Qo‘shish'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsChampionModalOpen(false)}
+                    className="text-slate-400 hover:text-white cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                <form onSubmit={handleSaveChampion189} className="p-6 space-y-4 text-xs">
+                  <div className="flex flex-col sm:flex-row items-center gap-4 p-4 rounded-2xl bg-slate-50 border border-slate-200">
+                    <div className="w-24 h-30 aspect-[4/5] rounded-2xl overflow-hidden bg-[#0B192C] border border-slate-300 shrink-0 flex items-center justify-center">
+                      {champPhotoUrl ? (
+                        <img
+                          src={champPhotoUrl}
+                          alt="Portret"
+                          className="w-full h-full object-cover object-top"
+                        />
+                      ) : (
+                        <svg className="w-8 h-8 text-amber-400/70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                          <circle cx="12" cy="7" r="4" />
+                        </svg>
+                      )}
+                    </div>
+
+                    <div className="flex-1 space-y-2 w-full">
+                      <div className="font-display font-bold text-[#0B192C]">
+                        Bitiruvchi portret rasmi (avtomatik 480x600 siqiladi)
+                      </div>
+                      <label className="btn-apple px-4 py-2 bg-white hover:bg-slate-100 border border-slate-300 text-[#0B192C] rounded-full font-display font-bold inline-flex items-center gap-2 cursor-pointer">
+                        <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                          <polyline points="17 8 12 3 7 8" />
+                          <line x1="12" y1="3" x2="12" y2="15" />
+                        </svg>
+                        <span>{isUploadingChampPhoto ? 'Yuklanmoqda...' : 'Rasm Tanlash (JPG / PNG)'}</span>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          onChange={handleChampionPhotoFileChange}
+                          disabled={isUploadingChampPhoto}
+                          className="hidden"
+                        />
+                      </label>
+                      {champPhotoInfo && (
+                        <div className="text-[11px] font-mono text-emerald-700">{champPhotoInfo}</div>
+                      )}
+                      {champPhotoUrl && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setChampPhotoUrl('');
+                            setChampStoragePath('');
+                            setChampPhotoInfo('');
+                          }}
+                          className="text-[11px] text-red-600 hover:underline cursor-pointer block"
+                        >
+                          Rasmni olib tashlash
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block font-display font-bold text-slate-700 mb-1">
+                      Bitiruvchi F.I.Sh.:
+                    </label>
+                    <input
+                      type="text"
+                      value={champNameInput}
+                      onChange={(e) => setChampNameInput(e.target.value)}
+                      placeholder="Masalan: Karimov Jasurbek"
+                      className="input-apple w-full px-4 py-2.5"
+                      required
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-display font-bold text-slate-700 mb-1">
+                        Guruhi:
+                      </label>
+                      <input
+                        type="text"
+                        value={champGroupInput}
+                        onChange={(e) => setChampGroupInput(e.target.value)}
+                        placeholder="Masalan: 204-guruh"
+                        className="input-apple w-full px-4 py-2.5"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-display font-bold text-slate-700 mb-1">
+                        Bitirgan o‘quv yili:
+                      </label>
+                      <input
+                        type="text"
+                        value={champYearInput}
+                        onChange={(e) => setChampYearInput(e.target.value)}
+                        placeholder="Masalan: 2025–2026"
+                        className="input-apple w-full px-4 py-2.5 font-mono"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block font-display font-bold text-slate-700 mb-1">
+                      Qabul qilingan OTM / yo‘nalish (ixtiyoriy):
+                    </label>
+                    <input
+                      type="text"
+                      value={champUnivInput}
+                      onChange={(e) => setChampUnivInput(e.target.value)}
+                      placeholder="Masalan: Toshkent axborot texnologiyalari universiteti (Grant)"
+                      className="input-apple w-full px-4 py-2.5"
+                    />
+                  </div>
+
+                  <div className="flex gap-2 pt-1">
+                    <button
+                      type="submit"
+                      disabled={isUploadingChampPhoto}
+                      className="btn-apple flex-1 py-3 bg-[#0B192C] hover:bg-slate-800 text-amber-400 rounded-full font-display font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      {editingChampion ? 'O‘zgarishlarni Saqlash' : 'Galereyaga Qo‘shish'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsChampionModalOpen(false)}
+                      className="btn-apple px-5 py-3 bg-slate-100 text-slate-700 rounded-full font-display font-bold cursor-pointer"
+                    >
+                      Bekor qilish
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
+
+          {/* MODAL 6C: 189.0 BALL SOHIBI KARTASINI KATTA KO'RISH */}
+          {previewChampionModal && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              onClick={() => setPreviewChampionModal(null)}
+              className="fixed inset-0 z-50 bg-slate-950/70 flex items-center justify-center p-4 overflow-y-auto"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="glass-modal rounded-3xl max-w-md w-full overflow-hidden my-8"
+              >
+                <div className="relative aspect-[4/5] bg-[#0B192C]">
+                  {previewChampionModal.photoUrl ? (
+                    <img
+                      src={previewChampionModal.photoUrl}
+                      alt={previewChampionModal.fullName}
+                      className="w-full h-full object-cover object-top"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex flex-col items-center justify-center text-amber-400">
+                      <span className="font-display font-extrabold text-5xl">
+                        {getInitialsMonogram(previewChampionModal.fullName)}
+                      </span>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setPreviewChampionModal(null)}
+                    className="absolute top-4 right-4 w-9 h-9 rounded-full bg-[#0B192C]/85 text-white hover:bg-[#0B192C] flex items-center justify-center cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                  <div className="absolute top-4 left-4 px-3 py-1 rounded-full bg-[#0B192C]/90 border border-amber-400/40 text-amber-400 font-mono font-bold text-xs">
+                    189.0 / 189.0 BALL
+                  </div>
+                </div>
+                <div className="p-6 space-y-2">
+                  <div className="text-[11px] font-mono text-amber-700 font-bold uppercase">
+                    {previewChampionModal.group} • {previewChampionModal.year} O‘QUV YILI
+                  </div>
+                  <h4 className="font-display font-extrabold text-xl text-[#0B192C]">
+                    {previewChampionModal.fullName}
+                  </h4>
+                  {previewChampionModal.university && (
+                    <p className="text-xs text-slate-600">{previewChampionModal.university}</p>
+                  )}
+                </div>
               </div>
             </div>
           )}
