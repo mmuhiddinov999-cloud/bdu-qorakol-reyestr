@@ -68,6 +68,14 @@ function sanitizeCertificateServer(cert) {
       `QAL-${Math.floor(100000 + Math.random() * 900000)}`,
     teacherName: String(cert.teacherName || '').trim().slice(0, 100),
     date: String(cert.date || new Date().toISOString().slice(0, 10)).slice(0, 20),
+    ...(cert.filePath
+      ? {
+          filePath: String(cert.filePath).trim().slice(0, 160),
+          fileName: String(cert.fileName || '').trim().slice(0, 140),
+          fileMime: String(cert.fileMime || '').trim().slice(0, 60),
+          fileSize: Number(cert.fileSize || 0)
+        }
+      : {}),
     ...(cert.upgradedFrom && typeof cert.upgradedFrom === 'object'
       ? {
           upgradedFrom: {
@@ -510,6 +518,7 @@ function getDefaultState() {
     archivedTeachers: [],
     graduatesArchive: [],
     champions189: [],
+    certPrivacyMode: 'admin_only',
     pendingRequests: [],
     admins: [
       {
@@ -584,6 +593,7 @@ export default async function handler(req, res) {
       archivedTeachers: fullData.archivedTeachers || [],
       graduatesArchive: fullData.graduatesArchive || [],
       champions189: Array.isArray(fullData.champions189) ? fullData.champions189 : [],
+      certPrivacyMode: fullData.certPrivacyMode === 'public' ? 'public' : 'admin_only',
       admins: safeAdmins,
       aiGuidelineText: fullData.aiGuidelineText || '',
       campusBgUpdatedAt: fullData.campusBgUpdatedAt || '',
@@ -632,7 +642,11 @@ export default async function handler(req, res) {
         targetCertId: String(sub.targetCertId || '').trim().slice(0, 80),
         oldCertTitle: String(sub.oldCertTitle || '').trim().slice(0, 160),
         oldCode: String(sub.oldCode || '').trim().toUpperCase().slice(0, 10),
-        oldPoints: Number(sub.oldPoints || 0)
+        oldPoints: Number(sub.oldPoints || 0),
+        filePath: String(sub.filePath || '').trim().slice(0, 160),
+        fileName: String(sub.fileName || '').trim().slice(0, 140),
+        fileMime: String(sub.fileMime || '').trim().slice(0, 60),
+        fileSize: Number(sub.fileSize || 0)
       };
 
       if (!reqItem.studentName || !reqItem.certTitle) {
@@ -1087,6 +1101,14 @@ export default async function handler(req, res) {
         adminSession,
         body.auditLogText || `189.0 ball sohibi o‘chirildi: ${target ? target.fullName : body.championId}`
       );
+    } else if (action === 'update_cert_privacy') {
+      const nextMode = body.certPrivacyMode === 'public' ? 'public' : 'admin_only';
+      state.certPrivacyMode = nextMode;
+      recordServerAuditLog(
+        state,
+        adminSession,
+        `Sertifikat nusxalari maxfiyligi o‘zgartirildi: ${nextMode === 'public' ? 'Hamma (Ochiq)' : 'Faqat Admin'}`
+      );
     } else if (action === 'update_campus_bg') {
       const imgStr = typeof body.campusBgImage === 'string' ? body.campusBgImage : '';
       const nowIso = imgStr ? new Date().toISOString() : '';
@@ -1112,6 +1134,7 @@ export default async function handler(req, res) {
       archivedTeachers: state.archivedTeachers,
       graduatesArchive: state.graduatesArchive,
       champions189: state.champions189 || [],
+      certPrivacyMode: state.certPrivacyMode === 'public' ? 'public' : 'admin_only',
       pendingRequests: state.pendingRequests,
       auditLogs: state.auditLogs,
       calendarConfig: state.calendarConfig || getDefaultCalendarConfig(),
