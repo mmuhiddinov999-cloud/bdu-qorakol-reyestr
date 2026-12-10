@@ -1691,7 +1691,7 @@
         const delKey = `st_${studentId}`;
         if (confirmDeleteKey !== delKey) {
           setConfirmDeleteKey(delKey);
-          showToast(`"${studentName}" profilini o‘chirish uchun 🗑 tugmasini yana bir marta bosing.`);
+          showToast(`"${studentName}" profilini o‘chirish uchun "O‘chirish" tugmasini yana bir marta bosing.`);
           setTimeout(() => setConfirmDeleteKey((prev) => (prev === delKey ? null : prev)), 4000);
           return;
         }
@@ -1709,7 +1709,7 @@
         const delKey = `cert_${certId}`;
         if (confirmDeleteKey !== delKey) {
           setConfirmDeleteKey(delKey);
-          showToast(`"${certTitle}" sertifikatini o‘chirish uchun 🗑 tugmasini yana bir marta bosing.`);
+          showToast(`"${certTitle}" sertifikatini o‘chirish uchun "O‘chirish" tugmasini yana bir marta bosing.`);
           setTimeout(() => setConfirmDeleteKey((prev) => (prev === delKey ? null : prev)), 4000);
           return;
         }
@@ -2039,7 +2039,7 @@
         const delKey = `tch_${teacherName}`;
         if (confirmDeleteKey !== delKey) {
           setConfirmDeleteKey(delKey);
-          showToast(`"${teacherName}" ustoz profilini o‘chirish uchun 🗑 tugmasini yana bir marta bosing.`);
+          showToast(`"${teacherName}" ustoz profilini o‘chirish uchun "O‘chirish" tugmasini yana bir marta bosing.`);
           setTimeout(() => setConfirmDeleteKey((prev) => (prev === delKey ? null : prev)), 4000);
           return;
         }
@@ -2196,7 +2196,7 @@
         const delKey = `grp_${grpCode}`;
         if (confirmDeleteKey !== delKey) {
           setConfirmDeleteKey(delKey);
-          showToast(`${grpCode}-guruhni o‘chirish uchun 🗑 tugmasini yana bir marta bosing.`);
+          showToast(`${grpCode}-guruhni o‘chirish uchun "O‘chirish" tugmasini yana bir marta bosing.`);
           setTimeout(() => setConfirmDeleteKey((prev) => (prev === delKey ? null : prev)), 4000);
           return;
         }
@@ -2638,7 +2638,7 @@
 
         // 1. AXBOROT XAVFSIZLIGI QALQONI (Anti-Leak & Anti-Injection)
         if (CLIENT_SECURITY_PATTERNS.some((rx) => rx.test(q))) {
-          return `🔒 **Axborot Xavfsizligi Qalqoni:**\nKechirasiz, platformaning xavfsizlik arxitekturasi, administrator login va parollari, server hamda ma’lumotlar bazasi konfiguratsiyasi maxfiy hisoblanadi.\n\nMen faqat **Buxoro davlat universiteti Qorako‘l akademik litseyi** tarixi, rahbariyati, o‘qituvchilari, 101–208 guruhlar, sertifikat ballari shkalasi va o‘quvchilarning ochiq reyting ko‘rsatkichlari bo‘yicha ma’lumot bera olaman.`;
+          return `**Axborot Xavfsizligi Qalqoni:**\nKechirasiz, platformaning xavfsizlik arxitekturasi, administrator login va parollari, server hamda ma’lumotlar bazasi konfiguratsiyasi maxfiy hisoblanadi.\n\nMen faqat **Buxoro davlat universiteti Qorako‘l akademik litseyi** tarixi, rahbariyati, o‘qituvchilari, 101–208 guruhlar, sertifikat ballari shkalasi va o‘quvchilarning ochiq reyting ko‘rsatkichlari bo‘yicha ma’lumot bera olaman.`;
         }
 
         // 2. OTM 189.0 BALL VA DAVLAT GRANTI KALKULYATORI
@@ -2653,7 +2653,7 @@
           q.includes('63 ball') ||
           q.includes('33 ball')
         ) {
-          return `🧮 **OTM 189.0 Ball va Davlat Granti Kalkulyatori (UZBMB Rasmiy Qoidasi):**\n• **1-mutaxassislik fani (30 ta test × 3.1 ball = 93.0 ball):** Milliy sertifikat **A+ yoki A** daraja olinsa, imtihonsiz **100% maksimal 93.0 ball** beriladi (litsey reytingida **+55 / +45 ball**).\n• **2-mutaxassislik fani (30 ta test × 2.1 ball = 63.0 ball):** Milliy sertifikat **A+ / A** yoki chet tilidan **IELTS 6.5+ / CEFR B2+** olinsa, imtihonsiz **100% maksimal 63.0 ball** beriladi.\n• **3 ta majburiy fan — Ona tili, Matematika, O‘zbekiston tarixi (3 × 11.0 ball = 33.0 ball):** Majburiy fanlardan **A+ dan C gacha** har qanday darajadagi Milliy sertifikat olinsa, har bir fanga **100% maksimal 11.0 ball** (jami **33.0 ball**) beriladi (litsey reytingida har biri **+25 ball**).\n• **Jami maksimal natija:** \`93.0 + 63.0 + 33.0 = 189.0 ball\` (100% Davlat granti kafolati!).\n• **Litsey rekordi:** 2025–2026 o‘quv yilida litseyimizning **222 nafar bitiruvchisidan 222 nafari (100%)** talaba bo‘ldi va **60 nafari maksimal 189.0 ball** to‘pladi!`;
+          return `**OTM 189.0 Ball va Davlat Granti Kalkulyatori (UZBMB Rasmiy Qoidasi):**\n• **1-mutaxassislik fani (30 ta test × 3.1 ball = 93.0 ball):** Milliy sertifikat **A+ yoki A** daraja olinsa, imtihonsiz **100% maksimal 93.0 ball** beriladi (litsey reytingida **+55 / +45 ball**).\n• **2-mutaxassislik fani (30 ta test × 2.1 ball = 63.0 ball):** Milliy sertifikat **A+ / A** yoki chet tilidan **IELTS 6.5+ / CEFR B2+** olinsa, imtihonsiz **100% maksimal 63.0 ball** beriladi.\n• **3 ta majburiy fan — Ona tili, Matematika, O‘zbekiston tarixi (3 × 11.0 ball = 33.0 ball):** Majburiy fanlardan **A+ dan C gacha** har qanday darajadagi Milliy sertifikat olinsa, har bir fanga **100% maksimal 11.0 ball** (jami **33.0 ball**) beriladi (litsey reytingida har biri **+25 ball**).\n• **Jami maksimal natija:** \`93.0 + 63.0 + 33.0 = 189.0 ball\` (100% Davlat granti kafolati!).\n• **Litsey rekordi:** 2025–2026 o‘quv yilida litseyimizning **222 nafar bitiruvchisidan 222 nafari (100%)** talaba bo‘ldi va **60 nafari maksimal 189.0 ball** to‘pladi!`;
         }
 
         // 3. ANIQ BIR O'QITUVCHI (USTOZ) HAQIDA SO'ROV (Bazadan ism bo'yicha qidirish)
@@ -2669,7 +2669,7 @@
               }
             });
           });
-          return `👨‍🏫 **Fan Ustozi: ${matchedTeacher.name}**\n• **Bo‘limi:** ${matchedTeacher.department}\n• **Fani / Yo‘nalishi:** ${matchedTeacher.subject}${
+          return `**Fan Ustozi: ${matchedTeacher.name}**\n• **Bo‘limi:** ${matchedTeacher.department}\n• **Fani / Yo‘nalishi:** ${matchedTeacher.subject}${
             matchedTeacher.personalCert ? `\n• **Shaxsiy sertifikati / Malaka toifasi:** **${matchedTeacher.personalCert}**` : ''
           }\n• **Sertifikat olgan shogirdlari:** ${matchedTeacher.studentsCount} nafar (${matchedTeacher.certsCount} ta tasdiqlangan sertifikat)\n• **Litsey reytingiga qo‘shgan jami hissasi:** **+${matchedTeacher.totalPoints} ball**${
             mentoredCerts.length > 0 ? `\n\n**Tayyorlagan shogirdlari va sertifikatlari:**\n${mentoredCerts.slice(0, 12).join('\n')}` : ''
@@ -2700,7 +2700,7 @@
             guaranteedOtm += mandatoryCertsCount * 11.0;
           }
 
-          return `🎓 **O‘quvchi Akademik Ma’lumotnomasi: ${matchedStudent.name}**\n• **Litsey reytingidagi o‘rni:** **#${matchedStudent.rank}-o‘rin**\n• **Guruhi va bo‘limi:** ${matchedStudent.group}-guruh (${matchedStudent.course}, ${matchedStudent.department})\n• **Litsey reyting bali:** **${matchedStudent.totalPoints} ball** (${certs.length} ta sertifikat)\n• **OTM 189.0 ball shkalasi bo‘yicha kafolatlangan imtiyozi:** **${guaranteedOtm.toFixed(1)} / 189.0 ball**${hasIntlOlymp ? ' (Imtihonsiz 100% Davlat Granti!)' : ''}\n\n**Tasdiqlangan sertifikatlari:**\n${certLines || 'Hozircha sertifikat biriktirilmagan.'}`;
+          return `**O‘quvchi Akademik Ma’lumotnomasi: ${matchedStudent.name}**\n• **Litsey reytingidagi o‘rni:** **#${matchedStudent.rank}-o‘rin**\n• **Guruhi va bo‘limi:** ${matchedStudent.group}-guruh (${matchedStudent.course}, ${matchedStudent.department})\n• **Litsey reyting bali:** **${matchedStudent.totalPoints} ball** (${certs.length} ta sertifikat)\n• **OTM 189.0 ball shkalasi bo‘yicha kafolatlangan imtiyozi:** **${guaranteedOtm.toFixed(1)} / 189.0 ball**${hasIntlOlymp ? ' (Imtihonsiz 100% Davlat Granti!)' : ''}\n\n**Tasdiqlangan sertifikatlari:**\n${certLines || 'Hozircha sertifikat biriktirilmagan.'}`;
         }
 
         // 5. ANIQ BIR GURUH RAQAMI HAQIDA SO'ROV (masalan: 101, 105, 204)
@@ -2714,7 +2714,7 @@
               .slice(0, 8)
               .map((s, idx) => `${idx + 1}. **${s.name}** — ${s.totalPoints} ball (${(s.certificates || []).length} ta sertifikat)`)
               .join('\n');
-            return `🏫 **${grpStat.code}-Guruh Rasmiy Ma’lumotnomasi (${grpStat.course}, ${grpStat.department}):**\n• **Jami ball:** **${grpStat.totalPoints} ball** (O‘rtacha: ${grpStat.avgPoints} ball)\n• **Faol o‘quvchilar:** ${grpStat.studentsCount} nafar (${grpStat.certsCount} ta sertifikat)\n• **Guruh yetakchisi:** **${grpStat.topStudent}** (${grpStat.topStudentPoints} ball)${
+            return `**${grpStat.code}-Guruh Rasmiy Ma’lumotnomasi (${grpStat.course}, ${grpStat.department}):**\n• **Jami ball:** **${grpStat.totalPoints} ball** (O‘rtacha: ${grpStat.avgPoints} ball)\n• **Faol o‘quvchilar:** ${grpStat.studentsCount} nafar (${grpStat.certsCount} ta sertifikat)\n• **Guruh yetakchisi:** **${grpStat.topStudent}** (${grpStat.topStudentPoints} ball)${
               grpStudentsList ? `\n\n**Guruhning yetakchi o‘quvchilari:**\n${grpStudentsList}` : ''
             }`;
           }
@@ -2731,7 +2731,7 @@
           q.includes('jumaqulov') ||
           q.includes('muxtorov')
         ) {
-          return `🏛️ **BDU Qorako‘l Akademik Litseyi Asoschisi va Rahbariyati:**\n• **"Qorako‘l maktabi" asoschisi:** O‘zbekiston xalq o‘qituvchisi, "El-yurt hurmati" va "Buyuk xizmatlari uchun" ordenlari sohibi **To‘xtamurod Jumayev** (1945–2021). U kishi 1990-yilda Qorako‘l 1-ixtisoslashtirilgan maktab-internatiga asos solgan. Har yili ustoz xotirasiga bag‘ishlab **"To‘xtamurod Jumayev nomidagi Qorako‘l matematika olimpiadasi"** o‘tkaziladi.\n• **Amaldagi litsey direktori:** **G‘olibjon Jumaqulov**.\n• **Litsey manzili:** Buxoro viloyati, Qorako‘l tumani, Ulug‘bek ko‘chasi, 29-uy.`;
+          return `**BDU Qorako‘l Akademik Litseyi Asoschisi va Rahbariyati:**\n• **"Qorako‘l maktabi" asoschisi:** O‘zbekiston xalq o‘qituvchisi, "El-yurt hurmati" va "Buyuk xizmatlari uchun" ordenlari sohibi **To‘xtamurod Jumayev** (1945–2021). U kishi 1990-yilda Qorako‘l 1-ixtisoslashtirilgan maktab-internatiga asos solgan. Har yili ustoz xotirasiga bag‘ishlab **"To‘xtamurod Jumayev nomidagi Qorako‘l matematika olimpiadasi"** o‘tkaziladi.\n• **Amaldagi litsey direktori:** **G‘olibjon Jumaqulov**.\n• **Litsey manzili:** Buxoro viloyati, Qorako‘l tumani, Ulug‘bek ko‘chasi, 29-uy.`;
         }
 
         // 7. LITSEY TARIXI, OLIMPIADA YUTUQLARI VA 100% OTM REKORDLARI
@@ -2746,22 +2746,22 @@
           q.includes('yubiley') ||
           q.includes('189')
         ) {
-          return `🏛️ **Buxoro davlat universiteti Qorako‘l akademik litseyi (Rasmiy Faktlar):**\n• **Tarixi:** 1990-yilda O‘zbekiston xalq o‘qituvchisi **To‘xtamurod Jumayev** tomonidan asos solingan. 2009-yilda BuxDU qoshidagi akademik litsey maqomini olgan va 2025-yilda **35 yillik yubileyi** nishonlandi.\n• **Rahbariyat:** Direktori — **G‘olibjon Jumaqulov**.\n• **Xalqaro olimpiada medallari:** IMO, IPhO, IChO, IBO, IOI, IZhO (Jautikov) va Mendeleyev olimpiadalarida **1 ta Oltin, 22 ta Kumush, 37 ta Bronza** hamda yuzlab respublika medallari qo‘lga kiritilgan.\n• **100% OTM Rekordlari (O‘zA rasmiy xabarlari):**\n  — **2024–2025 o‘quv yili:** 201 nafar bitiruvchining **201 nafari (100%)** OTM talabasi bo‘ldi (shundan 191 nafari / 95% Davlat granti asosida!).\n  — **2025–2026 o‘quv yili:** 222 nafar bitiruvchining **222 nafari (100%)** talaba bo‘ldi va **60 nafar bitiruvchi kirish imtihonida maksimal 189 ball** to‘pladi!`;
+          return `**Buxoro davlat universiteti Qorako‘l akademik litseyi (Rasmiy Faktlar):**\n• **Tarixi:** 1990-yilda O‘zbekiston xalq o‘qituvchisi **To‘xtamurod Jumayev** tomonidan asos solingan. 2009-yilda BuxDU qoshidagi akademik litsey maqomini olgan va 2025-yilda **35 yillik yubileyi** nishonlandi.\n• **Rahbariyat:** Direktori — **G‘olibjon Jumaqulov**.\n• **Xalqaro olimpiada medallari:** IMO, IPhO, IChO, IBO, IOI, IZhO (Jautikov) va Mendeleyev olimpiadalarida **1 ta Oltin, 22 ta Kumush, 37 ta Bronza** hamda yuzlab respublika medallari qo‘lga kiritilgan.\n• **100% OTM Rekordlari (O‘zA rasmiy xabarlari):**\n  — **2024–2025 o‘quv yili:** 201 nafar bitiruvchining **201 nafari (100%)** OTM talabasi bo‘ldi (shundan 191 nafari / 95% Davlat granti asosida!).\n  — **2025–2026 o‘quv yili:** 222 nafar bitiruvchining **222 nafari (100%)** talaba bo‘ldi va **60 nafar bitiruvchi kirish imtihonida maksimal 189 ball** to‘pladi!`;
         }
 
         // 8. TIZIM MUALLIFI HAQIDA
         if (q.includes('muallif') || q.includes('muxiddinov') || q.includes('kim yaratgan') || q.includes('dasturchi')) {
-          return `👨‍💻 **Platforma Muallifi va Bosh Dasturchisi:**\nUshbu rasmiy elektron reyting va sertifikatlar reyestri **Muxiddinov Muhammadxo‘ja** tomonidan BDU Qorako‘l akademik litseyi uchun maxsus loyihalashtirilgan va ishlab chiqilgan.`;
+          return `**Platforma Muallifi va Bosh Dasturchisi:**\nUshbu rasmiy elektron reyting va sertifikatlar reyestri **Muxiddinov Muhammadxo‘ja** tomonidan BDU Qorako‘l akademik litseyi uchun maxsus loyihalashtirilgan va ishlab chiqilgan.`;
         }
 
         // 9. MAJBURIY FAN SERTIFIKATI QOIDASI
         if (q.includes('majburiy')) {
-          return `📘 **Majburiy fan sertifikati bo‘yicha rasmiy qoida ([M1] — +25 ball):**\nOna tili, Matematika yoki O‘zbekiston tarixi (majburiy fanlar) bo‘yicha olingan Milliy sertifikatning darajasidan (**A+, A, B+, B, C+, C**) qat’i nazar, abituriyentga OTM kirish imtihonida **100% maksimal ball (11.0 ball)** beriladi.\nShu sababli litseyimiz reytingida har bir majburiy fan sertifikati yagona **+25 ball** bilan baholanadi.`;
+          return `**Majburiy fan sertifikati bo‘yicha rasmiy qoida ([M1] — +25 ball):**\nOna tili, Matematika yoki O‘zbekiston tarixi (majburiy fanlar) bo‘yicha olingan Milliy sertifikatning darajasidan (**A+, A, B+, B, C+, C**) qat’i nazar, abituriyentga OTM kirish imtihonida **100% maksimal ball (11.0 ball)** beriladi.\nShu sababli litseyimiz reytingida har bir majburiy fan sertifikati yagona **+25 ball** bilan baholanadi.`;
         }
 
         // 10. ASOSIY FAN VA UMUMIY BALLAR SHKALASI
         if (q.includes('asosiy') || q.includes('shkala') || q.includes('ball') || q.includes('ielts') || q.includes('sat')) {
-          return `📊 **BDU Qorako‘l Akademik Litseyi Rasmiy Ballar Shkalasi:**\n• **[A1] Xalqaro Fan Olimpiadasi (IMO, IPhO, IChO, IBO, IOI, IZhO):** +100 ball\n• **[A2] Xalqaro SAT 1500+ yoki IELTS 8.0–9.0 (C2):** +85 ball\n• **[B1] Respublika Fan Olimpiadasi (1-, 2-, 3-o‘rin):** +80 ball\n• **[B2] Xalqaro SAT 1400–1490 yoki IELTS 7.0–7.5 (C1):** +70 ball\n• **[C1] Asosiy Fan Milliy Sertifikati — A+ daraja (70.0+):** +55 ball\n• **[C2] Asosiy Fan Milliy Sertifikati — A daraja (65.0–69.9):** +45 ball\n• **[C3] Asosiy Fan (B+, B, C+, C) yoki CEFR B2 (Milliy chet tili):** +35 ball\n• **[M1] Majburiy Fan Milliy Sertifikati (A+ dan C gacha):** +25 ball`;
+          return `**BDU Qorako‘l Akademik Litseyi Rasmiy Ballar Shkalasi:**\n• **[A1] Xalqaro Fan Olimpiadasi (IMO, IPhO, IChO, IBO, IOI, IZhO):** +100 ball\n• **[A2] Xalqaro SAT 1500+ yoki IELTS 8.0–9.0 (C2):** +85 ball\n• **[B1] Respublika Fan Olimpiadasi (1-, 2-, 3-o‘rin):** +80 ball\n• **[B2] Xalqaro SAT 1400–1490 yoki IELTS 7.0–7.5 (C1):** +70 ball\n• **[C1] Asosiy Fan Milliy Sertifikati — A+ daraja (70.0+):** +55 ball\n• **[C2] Asosiy Fan Milliy Sertifikati — A daraja (65.0–69.9):** +45 ball\n• **[C3] Asosiy Fan (B+, B, C+, C) yoki CEFR B2 (Milliy chet tili):** +35 ball\n• **[M1] Majburiy Fan Milliy Sertifikati (A+ dan C gacha):** +25 ball`;
         }
 
         // 11. GURUHLAR VA 5 TA BO'LIM TUZILMASI + YETAKCHI GURUH
@@ -2769,25 +2769,25 @@
           const firstYr = groups.filter((g) => g.course === '1-kurs').map((g) => `${g.code} (${g.department})`).join(', ');
           const secondYr = groups.filter((g) => g.course === '2-kurs').map((g) => `${g.code} (${g.department})`).join(', ');
           const topGrp = groupStats[0];
-          return `🏫 **BDU Qorako‘l Akademik Litseyi Guruhlari (${academicYear} o‘quv yili):**\n• **1-kurs guruhlari:** ${firstYr}\n• **2-kurs guruhlari:** ${secondYr}\n• **Hozirgi yetakchi guruh:** **${topGrp ? `${topGrp.code}-guruh (${topGrp.department}) — ${topGrp.totalPoints} ball` : 'Shakllanmoqda'}**`;
+          return `**BDU Qorako‘l Akademik Litseyi Guruhlari (${academicYear} o‘quv yili):**\n• **1-kurs guruhlari:** ${firstYr}\n• **2-kurs guruhlari:** ${secondYr}\n• **Hozirgi yetakchi guruh:** **${topGrp ? `${topGrp.code}-guruh (${topGrp.department}) — ${topGrp.totalPoints} ball` : 'Shakllanmoqda'}**`;
         }
 
         // 12. JONLI REYTING YETAKCHILARI (TOP O'QUVCHILAR VA USTOZLAR)
         if (q.includes('top') || q.includes('yetakchi') || q.includes('1-o\'rin') || q.includes('birinchi') || q.includes('reyting') || q.includes('o\'quvchi')) {
           if (rankedStudents.length === 0) {
-            return `📈 **Jonli Reyting Ma’lumoti (${academicYear}):**\nHozirda reyestr bazasiga o‘quvchilar kiritilmoqda. Sertifikat qo‘shish uchun yuqoridagi **"+ O‘quvchi / Sertifikat Qo‘shish"** tugmasidan foydalanishingiz mumkin.`;
+            return `**Jonli Reyting Ma’lumoti (${academicYear}):**\nHozirda reyestr bazasiga o‘quvchilar kiritilmoqda. Sertifikat qo‘shish uchun yuqoridagi **"+ O‘quvchi / Sertifikat Qo‘shish"** tugmasidan foydalanishingiz mumkin.`;
           }
           const topList = rankedStudents
             .slice(0, 5)
             .map((s) => `${s.rank}. **${s.name}** (${s.group}-guruh, ${s.department}) — **${s.totalPoints} ball** (${(s.certificates || []).length} ta sertifikat)`)
             .join('\n');
           const topTeacher = teacherRankings[0]
-            ? `\n👨‍🏫 **Yetakchi fan ustozi:** **${teacherRankings[0].name}** (${teacherRankings[0].certsCount} ta sertifikat, +${teacherRankings[0].totalPoints} ball)`
+            ? `\n**Yetakchi fan ustozi:** **${teacherRankings[0].name}** (${teacherRankings[0].certsCount} ta sertifikat, +${teacherRankings[0].totalPoints} ball)`
             : '';
-          return `🏆 **Litseyning Joriy Yetakchi O‘quvchilari (${academicYear}):**\n${topList}${topTeacher}`;
+          return `**Litseyning Joriy Yetakchi O‘quvchilari (${academicYear}):**\n${topList}${topTeacher}`;
         }
 
-        return `🎓 **BDU Qorako‘l Akademik Litseyi (${academicYear} o‘quv yili):**\n• **Asoschisi:** O‘zbekiston xalq o‘qituvchisi **To‘xtamurod Jumayev** (1990-yil)\n• **Litsey direktori:** **G‘olibjon Jumaqulov**\n• **Faol o‘quvchilar:** **${rankedStudents.length} nafar** (${totalCertificatesCount} ta sertifikat) | **Fan ustozlari:** **${teacherRankings.length} nafar**\n• **Rasmiy guruhlar:** **${groups.length} ta** (101–109 va 201–208)\n• **Tizim Muallifi:** **Muxiddinov Muhammadxo‘ja**\n\nLitsey tarixi, ustozlar, o‘quvchilar, 101–208 guruhlar yoki ballar shkalasi haqida istalgan savolingizni bering!`;
+        return `**BDU Qorako‘l Akademik Litseyi (${academicYear} o‘quv yili):**\n• **Asoschisi:** O‘zbekiston xalq o‘qituvchisi **To‘xtamurod Jumayev** (1990-yil)\n• **Litsey direktori:** **G‘olibjon Jumaqulov**\n• **Faol o‘quvchilar:** **${rankedStudents.length} nafar** (${totalCertificatesCount} ta sertifikat) | **Fan ustozlari:** **${teacherRankings.length} nafar**\n• **Rasmiy guruhlar:** **${groups.length} ta** (101–109 va 201–208)\n• **Tizim Muallifi:** **Muxiddinov Muhammadxo‘ja**\n\nLitsey tarixi, ustozlar, o‘quvchilar, 101–208 guruhlar yoki ballar shkalasi haqida istalgan savolingizni bering!`;
       };
 
       const handleAskAi = async (customText) => {
@@ -3186,7 +3186,7 @@
                           onClick={() => setIsGraduatesModalOpen(true)}
                           className="btn-apple px-3.5 py-1.5 bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-display font-bold cursor-pointer"
                         >
-                          🎓 Bitiruvchilar Arxivi ({graduatesArchive.length})
+                          <span className="inline-flex items-center gap-1.5"><svg className="w-4 h-4 shrink-0 inline-block" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg><span>Bitiruvchilar Arxivi ({graduatesArchive.length})</span></span>
                         </button>
                       )}
                       <button
@@ -3300,17 +3300,17 @@
                           {
                             ring: 'border-2 border-amber-400',
                             badge: 'bg-amber-500 text-slate-950',
-                            label: '🥇 1-O‘RIN • OLTIN SHOHSUPA'
+                            label: '1-O‘RIN • OLTIN SHOHSUPA'
                           },
                           {
                             ring: 'border border-slate-200',
                             badge: 'bg-slate-800 text-slate-100',
-                            label: '🥈 2-O‘RIN • KUMUSH SHOHSUPA'
+                            label: '2-O‘RIN • KUMUSH SHOHSUPA'
                           },
                           {
                             ring: 'border border-amber-700/40',
                             badge: 'bg-amber-800 text-amber-100',
-                            label: '🥉 3-O‘RIN • BRONZA SHOHSUPA'
+                            label: '3-O‘RIN • BRONZA SHOHSUPA'
                           }
                         ][idx];
 
@@ -3612,7 +3612,7 @@
                   {filteredStudents.length === 0 ? (
                     <div className="p-12 text-center space-y-4">
                       <div className="w-16 h-16 rounded-2xl bg-slate-100 border border-slate-200 mx-auto flex items-center justify-center text-2xl shadow-sm">
-                        🎓
+                        <svg className="w-7 h-7 mx-auto text-[#0B192C]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
                       </div>
                       <div className="max-w-md mx-auto space-y-1.5">
                         <h4 className="font-display font-bold text-lg text-[#0B192C]">
@@ -3865,7 +3865,7 @@
                           <h4 className="font-display font-bold text-base text-[#0B192C] mt-1">{g.department}</h4>
                           <div className="mt-2.5 px-3 py-2 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs flex items-center justify-between gap-2">
                             <span className="text-slate-600 truncate">
-                              🏆 Yetakchi: <strong className="text-[#0B192C]">{g.topStudent}</strong>
+                              <span className="inline-flex items-center gap-1.5"><svg className="w-3.5 h-3.5 shrink-0 inline-block text-amber-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg><span>Yetakchi: <strong className="text-[#0B192C]">{g.topStudent}</strong></span></span>
                             </span>
                             {g.topStudentPoints > 0 && (
                               <span className="font-mono font-bold text-amber-700 shrink-0">
@@ -3973,7 +3973,7 @@
                               </span>
                               {t.personalCert && (
                                 <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-mono text-[10px] font-bold">
-                                  🏅 {t.personalCert}
+                                  <span className="inline-flex items-center gap-1"><svg className="w-3.5 h-3.5 shrink-0 inline-block text-amber-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg><span>{t.personalCert}</span></span>
                                 </span>
                               )}
                             </div>
@@ -4205,7 +4205,7 @@
                 {!currentAdmin ? (
                   <div className="glass-apple rounded-3xl p-8 text-center max-w-md mx-auto space-y-4">
                     <div className="w-14 h-14 rounded-2xl bg-[#0B192C] text-amber-400 mx-auto flex items-center justify-center text-xl shadow-md">
-                      🔒
+                      <svg className="w-7 h-7 mx-auto text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
                     </div>
                     <h3 className="text-xl font-display font-extrabold text-[#0B192C]">
                       Admin Boshqaruv Bo‘limi
@@ -4234,13 +4234,13 @@
                           onClick={openSmartPromotionModal}
                           className="btn-apple px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-display font-bold text-xs rounded-full cursor-pointer"
                         >
-                          🔄 Kursdan-Kursga O‘tkazish Konstruktori (1-kurs → 2-kurs)
+                          <span className="inline-flex items-center gap-1.5"><svg className="w-4 h-4 shrink-0 inline-block" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg><span>Kursdan-Kursga O‘tkazish Konstruktori (1-kurs → 2-kurs)</span></span>
                         </button>
                         <button
                           onClick={() => setIsGraduatesModalOpen(true)}
                           className="btn-apple px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40 font-display font-bold text-xs rounded-full cursor-pointer"
                         >
-                          🎓 Bitiruvchilar Arxivi ({graduatesArchive.length})
+                          <span className="inline-flex items-center gap-1.5"><svg className="w-4 h-4 shrink-0 inline-block" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg><span>Bitiruvchilar Arxivi ({graduatesArchive.length})</span></span>
                         </button>
                         <button
                           onClick={handleExportCsv}
@@ -4252,10 +4252,10 @@
                           onClick={handleBackupJson}
                           className="btn-apple px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-600 font-display font-bold text-xs rounded-full cursor-pointer"
                         >
-                          💾 Baza Zaxirasi (JSON)
+                          <span className="inline-flex items-center gap-1.5"><svg className="w-4 h-4 shrink-0 inline-block" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg><span>Baza Zaxirasi (JSON)</span></span>
                         </button>
                         <label className="btn-apple px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 font-display font-bold text-xs rounded-full cursor-pointer">
-                          📂 Bazani Tiklash
+                          <span className="inline-flex items-center gap-1.5"><svg className="w-4 h-4 shrink-0 inline-block" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><path d="M12 11v6"/><path d="m9 14 3-3 3 3"/></svg><span>Bazani Tiklash</span></span>
                           <input type="file" accept=".json" onChange={handleRestoreJson} className="hidden" />
                         </label>
                       </div>
@@ -4755,7 +4755,7 @@
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                       <form onSubmit={handleAddGroup} className="glass-apple rounded-3xl p-6 space-y-3">
                         <h4 className="font-display font-extrabold text-base text-[#0B192C]">
-                          ➕ Yangi Guruh Qo‘shish
+                          <span className="inline-flex items-center gap-1.5"><svg className="w-4 h-4 shrink-0 inline-block" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v8"/><path d="M8 12h8"/></svg><span>Yangi Guruh Qo‘shish</span></span>
                         </h4>
                         <p className="text-xs text-slate-600">
                           Keyingi o‘quv yilida yangi guruh ochilsa (masalan: 110 yoki 209), shu yerdan qo‘shing.
@@ -4792,7 +4792,7 @@
 
                       <form onSubmit={handleUpdatePassword} className="glass-apple rounded-3xl p-6 space-y-3">
                         <h4 className="font-display font-extrabold text-base text-[#0B192C]">
-                          🔑 Admin Maxfiy Parolini Yangilash
+                          <span className="inline-flex items-center gap-1.5"><svg className="w-4 h-4 shrink-0 inline-block" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg><span>Admin Maxfiy Parolini Yangilash</span></span>
                         </h4>
                         <p className="text-xs text-slate-600">
                           Parolingiz serverda kriptografik Scrypt xesh orqali himoyalangan holda saqlanadi.
@@ -4824,7 +4824,7 @@
                       <div className="glass-apple rounded-3xl p-6 space-y-4">
                         <div>
                           <h4 className="font-display font-extrabold text-base text-[#0B192C]">
-                            👥 Mas’ul Adminlar Boshqaruvi (RBAC)
+                            <span className="inline-flex items-center gap-1.5"><svg className="w-4 h-4 shrink-0 inline-block" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Mas’ul Adminlar Boshqaruvi (RBAC)</span></span>
                           </h4>
                           <p className="text-xs text-slate-600">
                             {isSuperAdminUser
@@ -4912,7 +4912,7 @@
                       <div className="glass-apple rounded-3xl p-6 space-y-3">
                         <div className="flex items-center justify-between">
                           <h4 className="font-display font-extrabold text-base text-[#0B192C]">
-                            🛡️ Xavfsizlik va Faoliyatlar Jurnali (Audit Log)
+                            <span className="inline-flex items-center gap-1.5"><svg className="w-4 h-4 shrink-0 inline-block" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg><span>Xavfsizlik va Faoliyatlar Jurnali (Audit Log)</span></span>
                           </h4>
                           <span className="text-[10px] font-mono text-slate-600 bg-slate-100 px-2.5 py-1 rounded-full">
                             So‘nggi {auditLogs.length} amal
@@ -5323,7 +5323,7 @@
                         className="btn-apple px-5 py-3.5 bg-emerald-700 hover:bg-emerald-600 text-white rounded-full font-display font-bold text-xs uppercase tracking-wider cursor-pointer"
                         title="O'quvchi ismini saqlab qolgan holda navbatdagi sertifikatni tezkor kiritish"
                       >
-                        ⚡ Saqlash va Yana Qo‘shish
+                        <span className="inline-flex items-center gap-1.5"><svg className="w-3.5 h-3.5 shrink-0 inline-block" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span>Saqlash va Yana Qo‘shish</span></span>
                       </button>
                     )}
                   </div>
@@ -5501,7 +5501,7 @@
                         onClick={() => window.print()}
                         className="btn-apple px-4 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white rounded-full font-sans font-bold text-xs cursor-pointer"
                       >
-                        🖨️ Chop etish (A4 / PDF)
+                        <span className="inline-flex items-center gap-1.5"><svg className="w-4 h-4 shrink-0 inline-block" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg><span>Chop etish (A4 / PDF)</span></span>
                       </button>
                       <button
                         type="button"
@@ -6094,7 +6094,7 @@
                       BUXORO DAVLAT UNIVERSITETI QORAKO‘L AKADEMIK LITSEYI
                     </span>
                     <span className="font-display font-bold text-base">
-                      🎓 Faxriy Bitiruvchilar Arxivi ({graduatesArchive.length} nafar)
+                      <span className="inline-flex items-center gap-1.5"><svg className="w-4 h-4 shrink-0 inline-block" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg><span>Faxriy Bitiruvchilar Arxivi ({graduatesArchive.length} nafar)</span></span>
                     </span>
                   </div>
                   <button onClick={() => setIsGraduatesModalOpen(false)} className="text-slate-400 hover:text-white cursor-pointer">✕</button>
@@ -6119,12 +6119,12 @@
 
                   {graduatesArchive.length === 0 ? (
                     <div className="p-10 text-center space-y-2">
-                      <div className="text-2xl">🎓</div>
+                      <div className="flex justify-center"><svg className="w-7 h-7 mx-auto text-[#0B192C]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg></div>
                       <div className="font-display font-bold text-sm text-[#0B192C]">
                         Hozircha bitiruvchilar arxivi bo‘sh
                       </div>
                       <p className="text-slate-500 max-w-md mx-auto">
-                        Admin paneldagi <strong>"🔄 Kursdan-Kursga O‘tkazish Konstruktori"</strong> orqali yangi o‘quv yiliga o‘tilganda, joriy 2-kurs o‘quvchilari avtomatik shu arxivga saqlanadi.
+                        Admin paneldagi <strong>"Kursdan-Kursga O‘tkazish Konstruktori"</strong> orqali yangi o‘quv yiliga o‘tilganda, joriy 2-kurs o‘quvchilari avtomatik shu arxivga saqlanadi.
                       </p>
                     </div>
                   ) : (
