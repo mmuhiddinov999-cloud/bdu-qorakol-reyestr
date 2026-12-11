@@ -652,7 +652,7 @@ export default async function handler(req, res) {
       if (!reqItem.studentName || !reqItem.certTitle) {
         return res.status(400).json({ error: 'O‘quvchi ismi va sertifikat nomi kiritilishi shart.' });
       }
-      if (!reqItem.filePath || !/\.pdf$/i.test(reqItem.filePath)) {
+      const isReqPdf = Boolean(reqItem.filePath && (/\.pdf$/i.test(reqItem.filePath) || String(reqItem.fileMime || '').toLowerCase() === 'application/pdf' || /\.pdf$/i.test(String(reqItem.fileName || '')))); if (!isReqPdf) {
         return res.status(400).json({ error: 'Sertifikatning PDF nusxasi yuklanishi shart!' });
       }
 
@@ -757,7 +757,7 @@ export default async function handler(req, res) {
       );
     } else if (action === 'add_certificate' && body.studentId && body.certificate) {
       const cleanCert = sanitizeCertificateServer(body.certificate);
-      if (!cleanCert || !cleanCert.filePath || !/\.pdf$/i.test(cleanCert.filePath)) {
+      const isAddPdf = Boolean(cleanCert && cleanCert.filePath && (/\.pdf$/i.test(cleanCert.filePath) || String(cleanCert.fileMime || '').toLowerCase() === 'application/pdf' || /\.pdf$/i.test(String(cleanCert.fileName || '')))); if (!isAddPdf) {
         return res.status(400).json({ error: 'Sertifikatning PDF nusxasi yuklanishi shart!' });
       }
       const existingTargetSt = (state.students || []).find((s) => s.id === body.studentId);

@@ -1349,11 +1349,16 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ publicSubmit: publicPayload })
               });
-              if (pubRes.status === 409) {
-                showToast('Diqqat: Ushbu sertifikat allaqachon moderatsiya navbatiga yuborilgan!');
+              if (!pubRes.ok) {
+                let errMsg = pubRes.status === 409 ? 'Diqqat: Ushbu sertifikat allaqachon moderatsiya navbatida yoki profilga kiritilgan!' : 'Serverga yuborishda xatolik yuz berdi. Qayta urinib ko‘ring!';
+                try { const ej = await pubRes.json(); if (ej && ej.error) errMsg = ej.error; } catch (_) {}
+                showToast(errMsg);
                 return;
               }
-            } catch (err) {}
+            } catch (err) {
+              showToast('Internet yoki server bilan aloqa uzildi. Qayta urinib ko‘ring!');
+              return;
+            }
             setPendingRequests((prev) => [{ id: 'REQ-' + Date.now(), ...publicPayload, date: today }, ...prev]); showToast('Sertifikat ma’muriyat tasdig‘i (Moderatsiya) uchun yuborildi!');
           }
         } else {
@@ -1440,11 +1445,16 @@
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({ publicSubmit: publicPayload })
                 });
-                if (pubRes.status === 409) {
-                  showToast('Diqqat: Ushbu yangilash so‘rovi allaqachon moderatsiya navbatiga yuborilgan!');
+                if (!pubRes.ok) {
+                  let errMsg = pubRes.status === 409 ? 'Diqqat: Ushbu sertifikat allaqachon moderatsiya navbatida yoki profilga kiritilgan!' : 'Serverga yuborishda xatolik yuz berdi. Qayta urinib ko‘ring!';
+                  try { const ej = await pubRes.json(); if (ej && ej.error) errMsg = ej.error; } catch (_) {}
+                  showToast(errMsg);
                   return;
                 }
-              } catch (err) {}
+              } catch (err) {
+                showToast('Internet yoki server bilan aloqa uzildi. Qayta urinib ko‘ring!');
+                return;
+              }
               setPendingRequests((prev) => [{ id: 'REQ-' + Date.now(), ...publicPayload, date: today }, ...prev]);
               showToast('Sertifikat darajasini yangilash so‘rovi ma’muriyat tasdig‘i uchun yuborildi!');
             }
@@ -1494,11 +1504,16 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ publicSubmit: publicPayload })
               });
-              if (pubRes.status === 409) {
-                showToast('Diqqat: Ushbu sertifikat allaqachon moderatsiya navbatiga yuborilgan!');
+              if (!pubRes.ok) {
+                let errMsg = pubRes.status === 409 ? 'Diqqat: Ushbu sertifikat allaqachon moderatsiya navbatida yoki profilga kiritilgan!' : 'Serverga yuborishda xatolik yuz berdi. Qayta urinib ko‘ring!';
+                try { const ej = await pubRes.json(); if (ej && ej.error) errMsg = ej.error; } catch (_) {}
+                showToast(errMsg);
                 return;
               }
-            } catch (err) {}
+            } catch (err) {
+              showToast('Internet yoki server bilan aloqa uzildi. Qayta urinib ko‘ring!');
+              return;
+            }
             setPendingRequests((prev) => [{ id: 'REQ-' + Date.now(), ...publicPayload, date: today }, ...prev]); showToast('Sertifikat ma’muriyat tasdig‘i (Moderatsiya) uchun yuborildi!');
           }
         }
