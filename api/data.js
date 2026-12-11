@@ -672,7 +672,8 @@ export default async function handler(req, res) {
         return res.status(409).json({
           duplicate: true,
           error: 'Ushbu sertifikat allaqachon moderatsiya navbatiga yuborilgan!'
-        }
+        });
+      }
 
       if (!reqItem.isUpgrade) {
         const matchedSt = (state.students || []).find(
@@ -693,7 +694,6 @@ export default async function handler(req, res) {
             error: 'Ushbu sertifikat o‘quvchi profilida allaqachon mavjud! Darajani oshirish uchun "Darajani yangilash" rejimini tanlang.'
           });
         }
-      });
       }
 
       // 200 foydalanuvchi stress-testi uchun limit 500 ta
