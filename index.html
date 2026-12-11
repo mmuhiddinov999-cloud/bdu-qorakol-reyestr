@@ -873,6 +873,7 @@
           }
           return true;
         } catch (err) {
+          showToast('Internet yoki server bilan aloqa uzildi. Qayta urinib ko‘ring!');
           return false;
         }
       };
@@ -1309,18 +1310,14 @@
               department: grpObj.department,
               certificates: [certObj]
             };
-            const nextStudents = mergeDuplicateStudentsList([...students, newStudent]);
-            const nextTeachers = newTeacherObj ? [...teachers, newTeacherObj] : teachers;
-            setStudents(nextStudents);
-            if (newTeacherObj) setTeachers(nextTeachers);
             const logMsg = `Yangi o‘quvchi va sertifikat qo‘shildi: ${newStudent.name} (${newStudent.group}-guruh, +${rule.points} ball)`;
-            appendAuditLog(logMsg, false);
-            await pushAtomicActionToCentralDb({
+            const savedOk = await pushAtomicActionToCentralDb({
               action: 'add_student',
               student: newStudent,
               newTeacher: newTeacherObj,
               auditLogText: logMsg
             });
+            if (!savedOk) return;
             showToast(
               keepOpenForNext
                 ? `✓ Saqlandi! Endi ${newStudent.name} ning keyingi sertifikatini kiriting.`
@@ -1389,25 +1386,9 @@
                   date: selectedUpgradeCert.date || ''
                 }
               };
-              const nextStudents = mergeDuplicateStudentsList(
-                students.map((st) =>
-                  st.id === target.id
-                    ? {
-                        ...st,
-                        certificates: (st.certificates || []).map((c) =>
-                          c.id === selectedUpgradeCert.id ? upgradedCertObj : c
-                        )
-                      }
-                    : st
-                )
-              );
-              const nextTeachers = newTeacherObj ? [...teachers, newTeacherObj] : teachers;
-              setStudents(nextStudents);
-              if (newTeacherObj) setTeachers(nextTeachers);
               const diffText = diffPts > 0 ? `+${diffPts} ball` : diffPts === 0 ? 'Daraja yangilandi' : `${diffPts} ball`;
               const logMsg = `${target.name} (${target.group}-guruh) sertifikati yangilandi: ${selectedUpgradeCert.title} → ${certTitle} (${diffText})`;
-              appendAuditLog(logMsg, false);
-              await pushAtomicActionToCentralDb({
+              const savedOk = await pushAtomicActionToCentralDb({
                 action: 'upgrade_certificate',
                 studentId: target.id,
                 certId: selectedUpgradeCert.id,
@@ -1416,6 +1397,7 @@
                 recordUpgrade: true,
                 auditLogText: logMsg
               });
+              if (!savedOk) return;
               showToast(`${target.name} sertifikati yangilandi (${diffText})!`);
             } else {
               const publicPayload = {
@@ -1459,23 +1441,15 @@
               showToast('Sertifikat darajasini yangilash so‘rovi ma’muriyat tasdig‘i uchun yuborildi!');
             }
           } else if (currentAdmin) {
-            const nextStudents = mergeDuplicateStudentsList(
-              students.map((st) =>
-                st.id === target.id ? { ...st, certificates: [certObj, ...(st.certificates || [])] } : st
-              )
-            );
-            const nextTeachers = newTeacherObj ? [...teachers, newTeacherObj] : teachers;
-            setStudents(nextStudents);
-            if (newTeacherObj) setTeachers(nextTeachers);
             const logMsg = `${target.name} (${target.group}-guruh) profiliga yangi sertifikat qo‘shildi (+${rule.points} ball)`;
-            appendAuditLog(logMsg, false);
-            await pushAtomicActionToCentralDb({
+            const savedOk = await pushAtomicActionToCentralDb({
               action: 'add_certificate',
               studentId: target.id,
               certificate: certObj,
               newTeacher: newTeacherObj,
               auditLogText: logMsg
             });
+            if (!savedOk) return;
             showToast(
               keepOpenForNext
                 ? `✓ +${rule.points} ball qo‘shildi! ${target.name} ning navbatdagi sertifikatini kiriting.`
