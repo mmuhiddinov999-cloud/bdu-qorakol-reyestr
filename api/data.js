@@ -652,6 +652,9 @@ export default async function handler(req, res) {
       if (!reqItem.studentName || !reqItem.certTitle) {
         return res.status(400).json({ error: 'O‘quvchi ismi va sertifikat nomi kiritilishi shart.' });
       }
+      if (!reqItem.filePath || !/\.pdf$/i.test(reqItem.filePath)) {
+        return res.status(400).json({ error: 'Sertifikatning PDF nusxasi yuklanishi shart!' });
+      }
 
       const normReqName = normalizeFullName(reqItem.studentName);
       const normReqTitle = reqItem.certTitle.toLowerCase();
@@ -669,7 +672,28 @@ export default async function handler(req, res) {
         return res.status(409).json({
           duplicate: true,
           error: 'Ushbu sertifikat allaqachon moderatsiya navbatiga yuborilgan!'
-        });
+        }
+
+      if (!reqItem.isUpgrade) {
+        const matchedSt = (state.students || []).find(
+          (s) =>
+            (reqItem.studentId && s.id === reqItem.studentId) ||
+            (normalizeFullName(s.name) === normReqName && String(s.group).trim() === reqItem.group)
+        );
+        const isAlreadyInStudent =
+          matchedSt &&
+          (matchedSt.certificates || []).some(
+            (c) =>
+              String(c.title || '').trim().toLowerCase().replace(/\s+/g, ' ') === normReqTitle.replace(/\s+/g, ' ') ||
+              (normReqCode && String(c.verifyCode || '').trim().toUpperCase() === normReqCode)
+          );
+        if (isAlreadyInStudent) {
+          return res.status(409).json({
+            duplicate: true,
+            error: 'Ushbu sertifikat o‘quvchi profilida allaqachon mavjud! Darajani oshirish uchun "Darajani yangilash" rejimini tanlang.'
+          });
+        }
+      });
       }
 
       // 200 foydalanuvchi stress-testi uchun limit 500 ta
@@ -733,6 +757,25 @@ export default async function handler(req, res) {
       );
     } else if (action === 'add_certificate' && body.studentId && body.certificate) {
       const cleanCert = sanitizeCertificateServer(body.certificate);
+      if (!cleanCert || !cleanCert.filePath || !/\.pdf$/i.test(cleanCert.filePath)) {
+        return res.status(400).json({ error: 'Sertifikatning PDF nusxasi yuklanishi shart!' });
+      }
+      const existingTargetSt = (state.students || []).find((s) => s.id === body.studentId);
+      const isDupAddCert =
+        existingTargetSt &&
+        (existingTargetSt.certificates || []).some(
+          (c) =>
+            String(c.title || '').trim().toLowerCase().replace(/\s+/g, ' ') ===
+              String(cleanCert.title || '').trim().toLowerCase().replace(/\s+/g, ' ') ||
+            (cleanCert.verifyCode &&
+              String(c.verifyCode || '').trim().toUpperCase() === String(cleanCert.verifyCode).trim().toUpperCase())
+        );
+      if (isDupAddCert) {
+        return res.status(409).json({
+          duplicate: true,
+          error: 'Bu sertifikat o‘quvchi profilida allaqachon mavjud! Qayta qo‘shish bloklandi.'
+        });
+      }
       const targetName =
         ((state.students || []).find((s) => s.id === body.studentId) || {}).name || body.studentId;
       state.students = mergeDuplicateStudentsServer(
@@ -789,6 +832,16 @@ export default async function handler(req, res) {
                     : c
                 )
               };
+            }
+            const isDupApprovedCert = existingCerts.some(
+              (c) =>
+                String(c.title || '').trim().toLowerCase().replace(/\s+/g, ' ') ===
+                  String(cleanCert.title || '').trim().toLowerCase().replace(/\s+/g, ' ') ||
+                (cleanCert.verifyCode &&
+                  String(c.verifyCode || '').trim().toUpperCase() === String(cleanCert.verifyCode).trim().toUpperCase())
+            );
+            if (isDupApprovedCert) {
+              return s;
             }
             return { ...s, certificates: [cleanCert, ...existingCerts] };
           })

@@ -14,11 +14,7 @@ const ALLOWED_IMAGE_MIME = {
 };
 
 const ALLOWED_CERT_MIME = {
-  'application/pdf': 'pdf',
-  'image/jpeg': 'jpg',
-  'image/jpg': 'jpg',
-  'image/png': 'png',
-  'image/webp': 'webp'
+  'application/pdf': 'pdf'
 };
 
 if (!globalThis.__QAL_UPLOAD_RL__) {
@@ -230,7 +226,7 @@ export default async function handler(req, res) {
 
       const rawDataUrl = String(body.dataUrl || '').trim();
       const match = rawDataUrl.match(
-        /^data:(application\/pdf|image\/(?:jpeg|jpg|png|webp));base64,([A-Za-z0-9+/=]+)$/
+        /^data:(application\/pdf);base64,([A-Za-z0-9+/=]+)$/
       );
       if (!match) {
         return res.status(400).json({
