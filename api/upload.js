@@ -230,7 +230,7 @@ export default async function handler(req, res) {
       );
       if (!match) {
         return res.status(400).json({
-          error: 'Faqat PDF, JPG, PNG yoki WEBP formatidagi sertifikat fayli yuklanadi.'
+          error: 'Faqat PDF formatidagi sertifikat fayli yuklanadi.'
         });
       }
 

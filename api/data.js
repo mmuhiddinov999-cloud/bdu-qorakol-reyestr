@@ -720,7 +720,9 @@ export default async function handler(req, res) {
         action === 'restore_backup' ||
         action === 'delete_group' ||
         action === 'restore_snapshot' ||
-        action === 'update_calendar_config'
+        action === 'update_calendar_config' ||
+        action === 'update_cert_privacy' ||
+        action === 'update_guideline'
       ) &&
       !isHighPrivilegeAdmin(adminSession)
     ) {
@@ -735,6 +737,19 @@ export default async function handler(req, res) {
         name: String(body.student.name || '').trim().replace(/\s+/g, ' '),
         certificates: (body.student.certificates || []).map(sanitizeCertificateServer).filter(Boolean)
       };
+      const hasInvalidCertPdf = (sanitizedStudent.certificates || []).some(
+        (c) =>
+          !(
+            c &&
+            c.filePath &&
+            (/\.pdf$/i.test(c.filePath) ||
+              String(c.fileMime || '').toLowerCase() === 'application/pdf' ||
+              /\.pdf$/i.test(String(c.fileName || '')))
+          )
+      );
+      if (hasInvalidCertPdf) {
+        return res.status(400).json({ error: 'Sertifikatning PDF nusxasi yuklanishi shart!' });
+      }
       state.students = mergeDuplicateStudentsServer([...(state.students || []), sanitizedStudent]);
       if (body.newTeacher && body.newTeacher.name) {
         state.teachers = ensureTeacherInList(state.teachers, state.archivedTeachers, body.newTeacher);
@@ -904,6 +919,16 @@ export default async function handler(req, res) {
       );
     } else if (action === 'upgrade_certificate' && body.studentId && body.certId && body.certificate) {
       const cleanCert = sanitizeCertificateServer(body.certificate);
+      const isUpPdf = Boolean(
+        cleanCert &&
+          cleanCert.filePath &&
+          (/\.pdf$/i.test(cleanCert.filePath) ||
+            String(cleanCert.fileMime || '').toLowerCase() === 'application/pdf' ||
+            /\.pdf$/i.test(String(cleanCert.fileName || '')))
+      );
+      if (!isUpPdf) {
+        return res.status(400).json({ error: 'Yangilangan sertifikatning PDF nusxasi yuklanishi shart!' });
+      }
       let oldCertSnap = null;
       let targetStName = body.studentId;
       let targetStDept = 'Texnika bo‘limi';
