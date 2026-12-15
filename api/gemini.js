@@ -491,7 +491,7 @@ export default async function handler(req, res) {
             systemInstruction: { parts: [{ text: guardedSystemInstruction }] },
             contents: multiTurnContents,
             
-            generationConfig: { temperature: 0.2, maxOutputTokens: 1100 }
+            generationConfig: { temperature: 0.2, maxOutputTokens: 3000 }
           })
         });
 
@@ -502,7 +502,7 @@ export default async function handler(req, res) {
             body: JSON.stringify({
               systemInstruction: { parts: [{ text: guardedSystemInstruction }] },
               contents: multiTurnContents,
-              generationConfig: { temperature: 0.2, maxOutputTokens: 1100 }
+              generationConfig: { temperature: 0.2, maxOutputTokens: 3000 }
             })
           });
         }
