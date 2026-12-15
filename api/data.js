@@ -19,6 +19,7 @@ const OFFICIAL_RULE_POINTS = {
   C1: 55,
   C2: 45,
   C3: 35,
+  C4: 30,
   M1: 25
 };
 

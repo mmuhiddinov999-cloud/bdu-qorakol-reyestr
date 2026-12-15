@@ -101,6 +101,7 @@ SEN LITSEY VA UNGA TEGISHLI BARCHA MA'LUMOTLARNI 100% ANIQ, TO'G'RI VA RASMIY FA
 - [C1] Asosiy Fan (Mutaxassislik) Milliy Sertifikati — A+ daraja (70.0+ ball): +55 ball.
 - [C2] Asosiy Fan (Mutaxassislik) Milliy Sertifikati — A daraja (65.0–69.9 ball): +45 ball.
 - [C3] Asosiy Fan Milliy Sertifikati (B+, B, C+, C) yoki CEFR B2 (Milliy chet tili): +35 ball.
+- [C4] CEFR B1 (Milliy chet tili): +30 ball.
 - [M1] Majburiy Fan Milliy Sertifikati (Ona tili, Matematika, O'zbekiston tarixi — A+ dan C gacha barcha darajalar): +25 ball.
 
 8. LITSEYGA QABUL TARTIBI (ABITURIYENTLAR UCHUN):
