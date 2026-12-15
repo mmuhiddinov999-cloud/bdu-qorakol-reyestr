@@ -12,5 +12,6 @@
 - C1 (+55 ball): Asosiy mutaxassislik fani Milliy sertifikati A+ daraja.
 - C2 (+45 ball): Asosiy mutaxassislik fani Milliy sertifikati A daraja.
 - C3 (+35 ball): Asosiy mutaxassislik fani Milliy sertifikati B+/B/C+/C yoki IELTS 6.5 / B2.
+- C4 (+30 ball): CEFR B1 (Milliy chet tili sertifikati).
 - M1 (+25 ball): MAJBURIY FAN Milliy sertifikati (Ona tili, Matematika, O'zbekiston tarixi — barcha darajalar 100% ball bergani uchun yagona +25 ball).`
 };

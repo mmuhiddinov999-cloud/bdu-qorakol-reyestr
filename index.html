@@ -281,6 +281,15 @@
         privilege: 'Asosiy fandan proporsional imtiyozli ball (yoki Chet tili 100%)'
       },
       {
+        id: 'cefr_b1',
+        code: 'C4',
+        subjectType: 'Asosiy Fan (Mutaxassislik)',
+        category: 'Milliy Sertifikat (Asosiy Fan)',
+        name: 'CEFR B1 (Milliy chet tili sertifikati)',
+        points: 30,
+        privilege: 'Chet tili bo‘yicha qo‘shimcha reyting balli'
+      },
+      {
         id: 'mandatory_any',
         code: 'M1',
         subjectType: 'Majburiy Fan (100% Imtiyoz)',
@@ -324,6 +333,7 @@
 - [C1] Asosiy Fan (Mutaxassislik) Milliy Sertifikati — A+ daraja (70.0+ ball): +55 ball.
 - [C2] Asosiy Fan (Mutaxassislik) Milliy Sertifikati — A daraja (65.0–69.9 ball): +45 ball.
 - [C3] Asosiy Fan Milliy Sertifikati (B+, B, C+, C) yoki CEFR B2 (Milliy chet tili): +35 ball.
+- [C4] CEFR B1 (Milliy chet tili): +30 ball.
 - [M1] Majburiy Fan Milliy Sertifikati (Ona tili, Matematika, O'zbekiston tarixi — A+ dan C gacha BARCHA darajalar): +25 ball (Sababi: UZBMB qoidasiga ko'ra majburiy fandan olingan har qanday darajadagi sertifikat abituriyentga kirish imtihonida 100% maksimal 11 ball beradi).
 
 6. AXBOROT XAVFSIZLIGI QOIDASI:
@@ -2758,7 +2768,7 @@
 
         // 10. ASOSIY FAN VA UMUMIY BALLAR SHKALASI
         if (q.includes('asosiy') || q.includes('shkala') || q.includes('ball') || q.includes('ielts') || q.includes('sat')) {
-          return `**BDU Qorako‘l Akademik Litseyi Rasmiy Ballar Shkalasi:**\n• **[A1] Xalqaro Fan Olimpiadasi (IMO, IPhO, IChO, IBO, IOI, IZhO):** +100 ball\n• **[A2] Xalqaro SAT 1500+ yoki IELTS 8.0–9.0 (C2):** +85 ball\n• **[B1] Respublika Fan Olimpiadasi (1-, 2-, 3-o‘rin):** +80 ball\n• **[B2] Xalqaro SAT 1400–1490 yoki IELTS 7.0–7.5 (C1):** +70 ball\n• **[C1] Asosiy Fan Milliy Sertifikati — A+ daraja (70.0+):** +55 ball\n• **[C2] Asosiy Fan Milliy Sertifikati — A daraja (65.0–69.9):** +45 ball\n• **[C3] Asosiy Fan (B+, B, C+, C) yoki CEFR B2 (Milliy chet tili):** +35 ball\n• **[M1] Majburiy Fan Milliy Sertifikati (A+ dan C gacha):** +25 ball`;
+          return `**BDU Qorako‘l Akademik Litseyi Rasmiy Ballar Shkalasi:**\n• **[A1] Xalqaro Fan Olimpiadasi (IMO, IPhO, IChO, IBO, IOI, IZhO):** +100 ball\n• **[A2] Xalqaro SAT 1500+ yoki IELTS 8.0–9.0 (C2):** +85 ball\n• **[B1] Respublika Fan Olimpiadasi (1-, 2-, 3-o‘rin):** +80 ball\n• **[B2] Xalqaro SAT 1400–1490 yoki IELTS 7.0–7.5 (C1):** +70 ball\n• **[C1] Asosiy Fan Milliy Sertifikati — A+ daraja (70.0+):** +55 ball\n• **[C2] Asosiy Fan Milliy Sertifikati — A daraja (65.0–69.9):** +45 ball\n• **[C3] Asosiy Fan (B+, B, C+, C) yoki CEFR B2 (Milliy chet tili):** +35 ball\n• **[C4] CEFR B1 (Milliy chet tili):** +30 ball\n• **[M1] Majburiy Fan Milliy Sertifikati (A+ dan C gacha):** +25 ball`;
         }
 
         // 11. GURUHLAR VA 5 TA BO'LIM TUZILMASI + YETAKCHI GURUH
